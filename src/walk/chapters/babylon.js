@@ -1,6 +1,7 @@
 // 03 The Babylon (m04 to m06): brick eating house under hanging gardens, rose dusk into night.
 import * as B from './babylon/building.js';
 import { Garden } from './babylon/plants.js';
+import * as PV from './parkview/site.js';
 
 const CX = 8, CZ = -48, YAW = -62 * Math.PI / 180;
 const COS = Math.cos(YAW), SIN = Math.sin(YAW);
@@ -8,6 +9,8 @@ const COS = Math.cos(YAW), SIN = Math.sin(YAW);
 const toW = (x, y, z) => [CX + x * COS + z * SIN, y, CZ - x * SIN + z * COS];
 
 const { GX, GZ, PL, FF, TE, RF, POSE } = B;
+// where the opening camera looks on the east wall (building space)
+const CUT = { y: 1.9, z: -1.15 };
 
 export default {
   key: 'babylon',
@@ -55,8 +58,9 @@ export default {
       parent.add(mesh);
       return mesh;
     };
-    const BRICKS = [0xa04c34, 0xb05c40, 0x8a4030, 0xbc6844, 0x7a3a2c, 0x9c5240, 0xb06446, 0x66372e, 0xc47a52, 0x964630];
-    const brickTone = () => (R() < 0.05 ? 0x473230 : BRICKS[(R() * BRICKS.length) | 0]);
+    const BRICKS = [0x80493f, 0x874e43, 0x764239, 0x8c5446, 0x6e3e37, 0x7d473d, 0x845044, 0x683b35, 0x925a4a, 0x7a443a]; // the scanned brick's own range
+    const unitBrick = await mats.make('plaster', { tint: 0xffffff });
+    const brickTone = () => (R() < 0.05 ? 0x4c332f : BRICKS[(R() * BRICKS.length) | 0]);
 
     /* ---------------- stage groups: the house completes itself ---------------- */
     const stages = {};
@@ -91,40 +95,12 @@ export default {
     // soldier courses over the ground floor and first floor openings on the south
     for (const [stage, y] of [['g', FF - 0.42], ['f', TE - 0.44]]) soldier(stage, GX[6] + 0.3, GZ.C + 0.14, GX[3] - 0.3, GZ.C + 0.14, y, 0.2);
 
-    /* piers laid brick by brick (true size, 215 x 65 with 10 mm joints) */
-    const pierBricks = [];
-    for (const p of B.PIERS) {
-      const s = p.s, core = s - 0.02;
-      box(stages.base, mortar, p.x - core / 2, p.y0, p.z - core / 2, p.x + core / 2, p.y0 + 0.01, p.z + core / 2);
-      let course = 0;
-      for (let y = p.y0 + 0.0375; y < p.y1; y += 0.075, course++) {
-        const per = Math.max(2, Math.round(s / 0.112));
-        for (let side = 0; side < 4; side++) {
-          // stretchers round the four faces, turning the corner on alternate courses
-          const lead = (course + side) % 2;
-          let a = -s / 2 + (lead ? 0.108 : 0);
-          while (a < s / 2 - 0.05) {
-            const l = Math.min(0.215, s / 2 - a - (lead ? 0 : 0.102));
-            if (l > 0.04) {
-              const u = a + l / 2, d = s / 2 - 0.051 + (R() - 0.5) * 0.008;
-              const [dx, dz, ry] = side === 0 ? [u, d, 0] : side === 1 ? [d, -u, Math.PI / 2] : side === 2 ? [-u, -d, 0] : [-d, u, Math.PI / 2];
-              pierBricks.push([p.x + dx, y, p.z + dz, l, 0.065, 0.102, ry, 0, brickTone()]);
-            }
-            a += l + 0.01;
-            if (l <= 0.04) break;
-          }
-        }
-        void per;
-      }
-      box(stages.base, mortar, p.x - (s - 0.07) / 2, p.y0, p.z - (s - 0.07) / 2, p.x + (s - 0.07) / 2, p.y0 + 0.02, p.z + (s - 0.07) / 2);
-    }
-    pierBricks.sort((a, b) => a[1] - b[1]);
-    inst(bg, brickRed, pierBricks, { shadow: false });
+    /* piers: the same scanned brick as the walls, so the building is one material */
     // mortar cores and stone caps of the piers rise with the bricks
     const cores = new THREE.Group(); bg.add(cores);
     for (const p of B.PIERS) {
-      const c = p.s - 0.035;
-      box(cores, mortar, p.x - c / 2, p.y0, p.z - c / 2, p.x + c / 2, p.y1, p.z + c / 2);
+      const c = p.s;
+      box(cores, brick, p.x - c / 2, p.y0, p.z - c / 2, p.x + c / 2, p.y1, p.z + c / 2);
       box(stages.fit, concrete, p.x - p.s / 2 - 0.05, p.y1, p.z - p.s / 2 - 0.05, p.x + p.s / 2 + 0.05, p.y1 + 0.09, p.z + p.s / 2 + 0.05);
       box(stages.base, concrete, p.x - p.s / 2 - 0.05, p.y0, p.z - p.s / 2 - 0.05, p.x + p.s / 2 + 0.05, p.y0 + 0.22, p.z + p.s / 2 + 0.05);
     }
@@ -143,7 +119,7 @@ export default {
         if (px > win[0] && px < win[1] && py > win[2] && py < win[3]) continue;
         list.push([px, py, GZ.C + 0.155 + R() * 0.012, 0.22, 0.067, 0.04, 0, horiz ? Math.PI / 4 : -Math.PI / 4, brickTone()]);
       }
-      inst(stages.g, brickRed, list);
+      inst(stages.g, unitBrick, list);
     }
 
     /* segmental brick arches over the three great windows */
@@ -159,7 +135,7 @@ export default {
         }
       }
     }
-    for (const k in edge) inst(stages[k], brickRed, edge[k]);
+    for (const k in edge) inst(stages[k], unitBrick, edge[k]);
 
     /* ---------------- windows: steel frames set deep, warm rooms behind ---------------- */
     const roomTex = (() => {
@@ -453,29 +429,28 @@ export default {
     }
     const GC = new Garden(41);
     for (const [z, len] of [[-1.78, 1.5], [-1.66, 1.15], [-0.62, 1.05], [-0.5, 1.4]]) GC.strand(GX[1] + 0.27, FF - 0.05, z, len, { ox: 0.07, th0: 0, bloom: 0.04, s: 0.55 });
-    const hang = GC.build(THREE, { sway: life?.sway, quality: 'high' }); hang.userData.grow(1); bg.add(hang);
+    const hang = GC.build(THREE, { sway: life?.sway, quality: 'high' }); bg.add(hang);
     const gardenB = G.build(THREE, { sway: life?.sway, quality: ctx.quality });
     bg.add(gardenB);
 
     const G0 = new Garden(9);
-    /* ---------------- the brick the walk begins on: the east wall, unit by unit ---------------- */
+    /* ---------------- the brick the walk begins on: Parkview's last frame, the same wall ---------------- */
     {
-      const list = [];
-      for (let c = 0; c < 36; c++) {
-        const y = PL + 0.0325 + c * 0.075;
-        for (let z = -4.6 - (c % 2) * 0.1125; z < 1.55; z += 0.225) {
-          const a = Math.max(-4.72, z), b = Math.min(1.62, z + 0.215);
-          if (b - a < 0.03) continue;
-          let tone = [0x94624c, 0x9e6e54, 0x84594a, 0xa87a5c, 0x765044, 0x8e6650, 0x684c44][(R() * 7) | 0]; const patch = Math.sin(z * 2.1 + c * 0.23) * Math.sin(z * 0.9 - c * 0.41);
-          if (patch > 0.5 && R() < 0.7) tone = 0x6e4a42; if (patch < -0.55 && R() < 0.6) tone = 0xb88060;
-          // light rakes along the face from the left
-          const lit = 1.05 + 1.15 * smooth(-3.4, 0.3, (a + b) / 2) + (R() - 0.5) * 0.35;
-          col.setHex(tone).multiplyScalar(lit);
-          list.push([GX[1] + 0.165 + (R() - 0.5) * 0.009, y, (a + b) / 2, 0.075, 0.065, b - a, 0, 0, col.getHex()]);
-        }
-      }
-      box(bg, mortar, GX[1] + 0.12, PL, -4.75, GX[1] + 0.188, FF - 0.2, 1.65);
-      inst(bg, brickRed, list);
+      // Built in Parkview's own coordinates (its end pose looks at u 12, y 1.65) with the scanned brick in local
+      // space, so courses, joints and weathering fall exactly where they do there. Then moved onto the east wall.
+      const c = PV.MIG[3].p, a = PV.MIG[3].a, d = [Math.cos(a), Math.sin(a)], n = [Math.sin(a), -Math.cos(a)];
+      const at = (u, y) => new THREE.Vector3(c[0] + d[0] * u + n[0] * (PV.WING.HW + 0.03), y, c[1] + d[1] * u + n[1] * (PV.WING.HW + 0.03));
+      const ry = Math.atan2(n[0], n[1]), y0 = PL, y1 = FF - 0.2, z0 = GZ.A, z1 = 1.65;
+      const g = new THREE.PlaneGeometry(z1 - z0, y1 - y0);
+      g.rotateY(ry);
+      const along = new THREE.Vector3(Math.cos(ry), 0, -Math.sin(ry)); // becomes -z on the Babylon
+      const ctr = at(12, 1.65).addScaledVector(along, CUT.z - (z0 + z1) / 2); ctr.y += (y0 + y1) / 2 - CUT.y;
+      g.translate(ctr.x, ctr.y, ctr.z);
+      const wall = new THREE.Mesh(g, await mats.make('brick', { repeat: 1.84, local: true }));
+      wall.rotation.y = Math.PI / 2 - ry;
+      wall.position.set(GX[1] + 0.2, CUT.y, CUT.z).sub(at(12, 1.65).applyAxisAngle(new THREE.Vector3(0, 1, 0), wall.rotation.y));
+      wall.receiveShadow = true; bg.add(wall);
+      box(bg, mortar, GX[1] + 0.12, PL, GZ.A + 0.25, GX[1] + 0.188, FF - 0.2, 1.65);
     }
 
     /* ---------------- ground: wet cobbles, kerbs, the streets round the site ---------------- */
@@ -668,7 +643,7 @@ export default {
     // REV3 beats: title .18, story .5, night rest .82. Keys in building space: [p, pos, look, fov, shift-left]
     const rest = [POSE.pos, POSE.look, POSE.fov, POSE.shift];
     const KEYS = [
-      [0, [10.66, 1.9, -1.15], [9.35, 1.9, -1.15], 52, 0],
+      [0, [GX[1] + 1.42, CUT.y, CUT.z], [GX[1], CUT.y, CUT.z], 46, 0],
       [0.045, [10.85, 1.93, -1.0], [9.35, 1.93, -1.0], 52, 0],
       [0.11, [14.2, 4.1, 2.2], [6, 3.2, -0.8], 50, 0.14],
       [0.18, [17.2, 5.9, 9.2], [2, 4.0, -0.4], 46, 0.21],
@@ -702,7 +677,8 @@ export default {
     /* ---------------- light: violet dusk, warm lamps against cool shade ---------------- */
     const dusk = { ...L.presets.rose, sunAz: -136, sunEl: 17, sunColor: [1.0, 0.68, 0.46], sunInt: 4.6, hemiSky: [0.46, 0.52, 0.86], hemiGround: [0.3, 0.24, 0.24], hemiInt: 0.85, fogColor: [0.46, 0.4, 0.58], fogDensity: 0.0032, mist: 0.004, exposure: 1.0, contrast: 0.4, monoAmt: 0.02, mono: [1, 1, 1], shadowTint: [0.004, 0.006, 0.03], bloom: 0.12 };
     const night = { ...L.presets.night, exposure: 1.18, sunInt: 1.5, hemiInt: 1.35, fogDensity: 0.005, mist: 0.006, bloom: 0.24, monoAmt: 0.05 };
-    const rake = { ...dusk, sunAz: -163, sunEl: 31, sunInt: 5.2, exposure: 1.2 };
+    // Parkview's end light, with the sun turned by the angle between the two walls (35 degrees)
+    const rake = { ...L.presets.rose, sunColor: [1.0, 0.7, 0.52], sunAz: -140, sunEl: 20, sunInt: 4.4, hemiInt: 0.72, fogDensity: 0.0035, mist: 0.01, exposure: 0.87, contrast: 0.36, monoAmt: 0.12, bloom: 0.1, shaft: 0.2 };
     const mixState = (p) => (p < 0.13 ? L.mix(rake, dusk, smooth(0.05, 0.13, p)) : L.mix(dusk, night, smooth(0.62, 0.8, p)));
 
     const casters = []; bg.traverse((o) => { if (o.isMesh && o.castShadow) casters.push(o); });
@@ -715,7 +691,11 @@ export default {
       for (const o of rest8) o.visible = p > 0.052;
       const shade = p < 0.83;
       for (const o of casters) o.castShadow = shade;
-      gardenB.userData.grow(0.62 + 0.38 * smooth(0.05, 0.42, p));
+      // nothing hangs over the wall in the cut frame; the climbers come down just after
+      const creep = smooth(0.02, 0.07, p);
+      hang.visible = gardenB.visible = creep > 0;
+      hang.userData.grow(creep);
+      gardenB.userData.grow(0.62 * creep + 0.38 * smooth(0.05, 0.42, p));
       const night01 = smooth(0.6, 0.8, p);
       roomMat.color.setScalar(lerp(0.9, 1.65, night01));
       winMats[0].color.setScalar(lerp(0.7, 1.25, night01));

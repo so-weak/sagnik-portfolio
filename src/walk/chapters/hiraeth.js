@@ -2,7 +2,7 @@
 // the whole building on its ground, cut open as on b04, taken apart as on b05, and one room of it.
 // Long axis along z, the sectional cut face at x = +8, ground floor at y = 0, piles down to -2.2.
 import * as THREE from 'three';
-import { Builder, materials, canvasTex, glowMat, quad, label, STILL, fit, screenAspect, gradeUniforms, setGrade, trueColour, picturePlane, pictureState } from './hiraeth/lib.js';
+import { Builder, materials, canvasTex, glowMat, quad, label, STILL, fit, screenAspect, gradeUniforms, setGrade, trueColour, picturePlane, pictureState, STILL_FOCUS } from './hiraeth/lib.js';
 import { buildSite } from './hiraeth/site.js';
 
 const G = -2.2; // ground under the piles
@@ -446,6 +446,19 @@ export default {
     }
 
     const layers = b.build(kit, M);
+    const warmth = canvasTex(64, 64, (g) => {
+      const r = g.createRadialGradient(32, 14, 2, 32, 20, 40);
+      r.addColorStop(0, '#fff'); r.addColorStop(1, '#000');
+      g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+    });
+    const glow = glowMat(warmth, 0xffb261, 0.3);
+    const rooms = [];
+    for (const [layer, y] of [['ground', 0], ['first', F]]) {
+      const list = BAYS.filter(([za, , kind]) => kind === 'room' && !(layer === 'ground' && za === -36)).map(([za, zb]) => quad([2.03, y + 0.05, za - 0.15], [2.03, y + 0.05, zb + 0.2], [2.03, y + 3.15, zb + 0.2], [2.03, y + 3.15, za - 0.15]));
+      const m = new THREE.Mesh(kit.merge(list), glow);
+      layers[layer].add(m);
+      rooms.push(m);
+    }
     for (const l of Object.values(layers)) inner.add(l);
 
     // ---------- leaves and ferns ----------
@@ -501,7 +514,7 @@ export default {
       return g;
     })();
     const frondMat = new THREE.MeshStandardMaterial({ color: 0x506a2c, side: THREE.DoubleSide, roughness: 0.65, emissive: 0x0b1305 });
-    const grassMat = new THREE.MeshStandardMaterial({ color: 0x8b8c56, side: THREE.DoubleSide, roughness: 0.8 });
+    const grassMat = new THREE.MeshStandardMaterial({ color: 0x6f6a42, side: THREE.DoubleSide, roughness: 0.8 });
     life?.sway(leafMat, { amount: 0.022, stiffness: 0.8, scale: 0.6, base: 0 });
     life?.sway(frondMat, { amount: 0.03, stiffness: 0.6, scale: 0.5, base: 0 });
     const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), eu = new THREE.Euler(), pv = new THREE.Vector3(), sv = new THREE.Vector3(), tint = new THREE.Color();
@@ -552,7 +565,7 @@ export default {
     inner.add(fallen);
 
     // ---------- the ground the building stands on ----------
-    const site = buildSite({ kit, M, leafMat, frondGeo, grassMat, G });
+    const site = buildSite({ kit, M, leafTex, frondGeo, grassMat, life, G });
     inner.add(site);
     life?.sway(grassMat, { amount: 0.05, stiffness: 0.4, scale: 0.4, base: 0 });
 
@@ -582,14 +595,21 @@ export default {
     picture.position.set(2.035, 1.55, ROOM);
     layers.ground.add(picture);
 
-    // ---------- the part names of the exploded axonometric ----------
-    const names = [
-      ['Structural Core', 'roof', 7.5, 8.8, -8], ['HVAC Systems', 'hvac1', 7, 7.4, -11], ['Furniture Systems', 'first', 8, 5.6, -10],
-      ['Healing Core', 'ground', 8, 2.4, -20], ['Foundations and Piles', 'found', 9, -1.2, -9],
-    ].map(([t, layer, x, y, z]) => {
-      const s = label(t, 0.95);
-      s.position.set(x + foldX(z) + 1.5, y, z + 1);
-      layers[layer].add(s);
+    // ---------- the part names of the exploded axonometric: one column down the side ----------
+    const eye = new THREE.Vector3(74.5, 35, Z0), aim = new THREE.Vector3(2.5, 12, -35 + Z0);
+    const aspect = screenAspect(), tall = aspect < 0.85;
+    if (tall) { // the same pull back as camNarrow
+      eye.sub(aim).multiplyScalar(1.7).add(aim);
+      aim.y -= eye.distanceTo(aim) * 0.13;
+    }
+    const ahead = aim.clone().sub(eye).normalize(), side = ahead.clone().cross(new THREE.Vector3(0, 1, 0)).normalize(), above = side.clone().cross(ahead);
+    const half = Math.tan(THREE.MathUtils.degToRad(tall ? 26 : 20)), AT = 20;
+    // beside the building on a wide screen, in the sky above it on a tall one
+    const names = ['Structural Core', 'HVAC Systems', 'Furniture Systems', 'Healing Core', 'Foundations and Piles'].map((text, i) => {
+      const s = label(text, AT * half * 0.056);
+      const nx = tall ? -0.5 : 0.6, ny = tall ? 0.86 - i * 0.075 : 0.6 - i * 0.255;
+      s.position.copy(eye).addScaledVector(ahead, AT).addScaledVector(side, AT * half * aspect * nx).addScaledVector(above, AT * half * ny);
+      group.add(s);
       return s;
     });
 
@@ -628,12 +648,12 @@ export default {
       [0.31, -3.8, 2.7, -22.8, 0.6, 3.4, -31.5, 58],
       [0.375, 2.6, 3.2, -27, -4, 2.4, -31.5, 52],
       [0.41, 14, 5.0, -28, -2, 2.0, -31, 44],
-      [0.48, 43, 17, 2, -4, 1.5, -24, 40],
-      [0.55, 47, 19, -5, -4, 2.0, -25, 40],
-      [0.635, 60, 38, 8, -4, 9.0, -23, 40],
-      [0.675, 62, 37, 4, -4, 9.0, -23, 40],
-      [0.74, 44, 16, -44, 0, 2.0, -28, 40],
-      [0.86, 40, 11, -52, 1, 2.0, -29, 40],
+      [0.48, 36, 6.0, -2, -5, 2.6, -23, 40],
+      [0.55, 37, 6.4, -9, -4, 2.6, -25, 40],
+      [0.635, 74.5, 35, 1, 2.5, 12, -35, 40],
+      [0.675, 75, 35, -1, 2.5, 12, -35, 40],
+      [0.74, 36, 6.4, -50, 2, 2.6, -26, 40],
+      [0.86, 33, 5.6, -53, 2, 2.4, -27, 40],
       [0.915, 16, 2.8, ROOM - 0.4, 2, 1.6, ROOM, 46],
       [0.955, 7.4, 1.7, ROOM, 2, 1.55, ROOM, 50],
       [1, 3.2, 1.55, ROOM, 2, 1.55, ROOM, 50],
@@ -654,7 +674,9 @@ export default {
       const w = sm(p, 0.94, 1);
       if (w > 0) {
         const d = fit(PIC, PIC / 2.045, aspect) * 1.02;
-        out.pos.lerp(settle.set(2.035 + d, 1.55, ROOM + Z0), w);
+        const dz = aspect < 0.85 ? -(STILL_FOCUS - 0.5) * PIC : 0; // screen right is -z here
+        out.pos.lerp(settle.set(2.035 + d, 1.55, ROOM + Z0 + dz), w);
+        out.look.lerp(settle.set(2.035, 1.55, ROOM + Z0 + dz), w);
       }
     };
     const cam = (p, out) => place(p, out, screenAspect());
@@ -668,7 +690,8 @@ export default {
 
     const P0 = look.presets;
     const core = { ...P0.daylight, sunEl: 52, sunAz: 62, sunInt: 3.6, hemiInt: 0.95, envInt: 0.4, mist: 0.004, mistH: 3, shaft: 0.85, exposure: 0.98, contrast: 0.36, fogDensity: 0.004, bloomTh: 1.1 };
-    const open = { ...P0.daylight, fogDensity: 0.0016, mist: 0.0008, mistH: 3, floorY: G, sunAz: 40, sunEl: 34, sunColor: [1.0, 0.9, 0.74], sunInt: 3.8, hemiInt: 0.95, shaft: 0.1, contrast: 0.34, vignette: 0.22, monoAmt: 0.04, exposure: 1.02 };
+    // a low warm sun from the left of the camera, cool sky in the shade, a little haze behind
+    const open = { ...P0.daylight, fogColor: [0.80, 0.76, 0.70], fogDensity: 0.0026, mist: 0.001, mistH: 3, floorY: G, sunAz: 155, sunEl: 17, sunColor: [1.0, 0.74, 0.47], sunInt: 5.2, hemiSky: [0.62, 0.72, 0.95], hemiGround: [0.42, 0.36, 0.26], hemiInt: 0.85, envInt: 0.35, glow: 0.25, shaft: 0.25, contrast: 0.34, vignette: 0.26, monoAmt: 0.03, exposure: 1.0, shadowTint: [0.004, 0.012, 0.03] };
     const framed = pictureState(P0);
     const shaded = { ...core };
     let cloud = 0; // a cloud crossing the sun, set by the life event
@@ -705,7 +728,8 @@ export default {
       layers.first.position.y = 13.0 * e;
       layers.hvac1.position.y = 17.5 * e;
       layers.roof.position.y = 21.5 * e;
-      for (const s of names) { s.visible = e > 0.55; s.material.opacity = sm(e, 0.55, 1); }
+      for (const s of names) { s.visible = e > 0.9 && p > 0.63 && p < 0.68; s.material.opacity = sm(p, 0.63, 0.642) * (1 - sm(p, 0.668, 0.68)); }
+      for (const m of rooms) m.visible = p > 0.36 && p < 0.94;
       layers.curtain.visible = !(p > 0.355 && p < 0.43) && !(p > 0.89 && p < 0.935);
       plan.draw = sm(p, 0.5, 0.62) * (1 - sm(p, 0.71, 0.76));
       const outside = p > 0.36 && p < 0.94;

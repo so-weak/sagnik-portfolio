@@ -62,7 +62,7 @@ export function plantMaker(P, life, heavy) {
   // trees: camera-facing about the vertical, one of four scanned views
   const treeMats = [0, 1, 2, 3].map((v) => {
     const t = P.tree.clone(); t.repeat.set(0.25, 1); t.offset.set(v * 0.25, 0); t.needsUpdate = true;
-    return sway(new THREE.MeshBasicMaterial({ map: t, alphaTest: 0.35, color: 0x9a9c88, side: THREE.DoubleSide }), { amount: 0.07, stiffness: 0.7, scale: 1 });
+    return sway(new THREE.MeshBasicMaterial({ map: t, alphaTest: 0.35, color: 0x8e9c86, side: THREE.DoubleSide }), { amount: 0.07, stiffness: 0.7, scale: 1 });
   });
   const card = new THREE.PlaneGeometry(1, 1); card.translate(0, 0.5, 0);
   const W = 5.56, H = 3.48;

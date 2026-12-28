@@ -402,10 +402,10 @@ export function buildNave(scene, M, heavy) {
     return [lerp(x, lerp(-9, 16.5, u), f), lerp(y, GY + 2.5, f)];
   };
   const slab = morph((f) => solid(range(41, (i) => gatePt(f, i / 40, false)), range(41, (i) => gatePt(f, i / 40, true)), GZ - lerp(0.6, 6.4, f), GZ));
-  addMorph([slab], M.stone, scene, gateT, true);
+  addMorph([slab], M.gate, scene, gateT, true);
   const jambs = [];
   for (const e of [-1, 1]) jambs.push(morph((f) => box(lerp(0.5, 0.01, f), lerp(3.6, 0.01, f), lerp(0.6, 0.01, f), e * lerp(3.85, 3.8, f), FLOOR + lerp(1.8, 5.25, f), GZ - 0.3)));
-  addMorph(jambs, M.stone, scene, gateT, true);
+  addMorph(jambs, M.gate, scene, gateT, true);
   const rolls = [];
   for (const off of [0.0, 0.32, 0.64]) rolls.push(morph((f) => tube(range(49, (k) => {
     const u = k / 48, q = archPoint(Gs, FLOOR + 3.6, 0.76, u, off);

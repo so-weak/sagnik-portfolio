@@ -567,7 +567,7 @@ export default {
     const inner = new THREE.PointLight(0xffb060, 0, 11, 1.6); inner.position.set(-0.8, CY + 0.9, ZF - 1.4); group.add(inner);
     const spill = new THREE.PointLight(0xff9a48, 0, 16, 1.7); spill.position.set(-1.0, CY + 0.6, ZF + 2.4); group.add(spill);
     // a low warm bounce from the wet forecourt, so the bronze reads before the door opens
-    const bounce = new THREE.PointLight(0xffa070, 14, 12, 1.8); bounce.position.set(-3.6, 2.2, ZF + 3.6); group.add(bounce);
+    const bounce = new THREE.PointLight(0xe8b8a0, 14, 12, 1.8); bounce.position.set(-3.6, 2.2, ZF + 3.6); group.add(bounce);
 
     // dust in the light from the vault
     const rand = kit.rand(31);
@@ -579,9 +579,9 @@ export default {
     group.add(dust);
 
     const dusk = {
-      ...look.presets.ember, zenith: [0.1, 0.045, 0.15], horizon: [0.42, 0.09, 0.1], cloud: [0.75, 0.22, 0.16], cloudShade: [0.15, 0.07, 0.17],
+      ...look.presets.ember, zenith: [0.1, 0.075, 0.11], horizon: [0.3, 0.13, 0.12], cloud: [0.55, 0.34, 0.32], cloudShade: [0.13, 0.1, 0.13],
       sunAz: -128, sunEl: 24, sunColor: [0.86, 0.66, 0.72], sunInt: 1.5, hemiSky: [0.36, 0.48, 0.82], hemiGround: [0.2, 0.13, 0.14], hemiInt: 1.5, envInt: 0.4,
-      fogColor: [0.24, 0.09, 0.14], sky: 'dusk', photo: 0.9, skyTint: [0.5, 0.18, 0.28], fogDensity: 0.005, mist: 0.012, shaft: 0.25, glow: 0.4, exposure: 1.14, bloom: 0.22,
+      fogColor: [0.19, 0.12, 0.13], sky: 'ember', photo: 1, skyTint: [0.7, 0.64, 0.72], fogDensity: 0.005, mist: 0.012, shaft: 0.25, glow: 0.4, exposure: 1.14, bloom: 0.22,
       shadowTint: [0.004, 0.006, 0.018], mono: [1.0, 0.98, 1.02], monoAmt: 0.04, contrast: 0.32,
     };
     // the wet cobbles give the vault back

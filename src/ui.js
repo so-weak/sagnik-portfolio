@@ -254,7 +254,7 @@ function initFlow(root) {
     for (const b of beats) $$('.split', b.box).forEach(splitLines);
     for (const b of beats) {
       b.units = $$('.ln, .u', b.box).filter((el) => el.getClientRects().length)
-        .map((el) => ({ el, speed: el.closest('h1, h2') ? 0.08 : 0.11 }));
+        .map((el) => ({ el, speed: 0.1 })); // one speed, so the lines of a block keep their distance
       const cs = getComputedStyle(b.stick);
       const room = b.stick.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
       b.over = Math.max(0, b.box.offsetHeight - room);

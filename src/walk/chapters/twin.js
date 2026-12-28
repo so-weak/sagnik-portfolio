@@ -819,6 +819,99 @@ export default {
       city.add(new THREE.Mesh(mergeGeos(near), mat));
       farCity.add(new THREE.Mesh(mergeGeos(far), mat));
     }
+    // ---------- beside the line, on the far side: rough grass and brambles, a brick boundary wall,
+    // back gardens with sheds, a wet lane and a few trees, where there was only an empty yard ----------
+    {
+      const r = (a, b) => lerp(a, b, rnd());
+      const Z_A = -74, Z_B = 18;
+      const merged = (list, mat, parent = backdrop) => { if (!list.length) return; const m = new THREE.Mesh(mergeGeos(list), mat); m.receiveShadow = true; parent.add(m); };
+      const block = (list, sx, sy, sz, x, y, z, rz = 0) => { const g = boxGeo(sx, sy, sz); if (rz) g.rotateZ(rz); g.translate(x, y, z); list.push(g); return g; };
+      const tone = (g, t) => { g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: g.attributes.position.count }, () => [t, t * 0.95, t * 0.92]).flat(), 3)); return g; };
+      // ground: verge, gardens in grass or slabs, the lane
+      floorQuad(backdrop, soil, -21.2, XEND + 0.1, Z_A, Z_B, 0.02);
+      const lawn = std({ color: 0x3d4430, map: paint, roughness: 0.98 });
+      const slab = std({ color: 0x6b675f, map: paint, roughness: 0.8 });
+      floorQuad(backdrop, lawn, -30.4, -21.4, Z_A, Z_B, 0.02);
+      const wetLane = std({ color: 0x17191b, roughness: 0.16, metalness: 0.25, envMapIntensity: 1.1 });
+      floorQuad(backdrop, wetLane, -36.2, -31.2, Z_A, Z_B, 0.025);
+      const stone = [], wall = [], wood = [], paleWood = [], roofs = [], doors = [], slabs = [], cloth = [];
+      for (const x of [-31.1, -36.3]) block(stone, 0.18, 0.12, Z_B - Z_A, x, 0.06, (Z_A + Z_B) / 2);
+      // boundary wall to the railway, brick on edge along the top, a pier every few metres
+      for (let z = Z_A; z < Z_B; z += 3.2) {
+        tone(block(wall, 0.24, 1.75, 3.2, -21.3, 0.875, z + 1.6), r(0.6, 0.85));
+        tone(block(wall, 0.42, 1.98, 0.42, -21.3, 0.99, z), 0.62);
+        block(stone, 0.34, 0.09, 3.2, -21.3, 1.8, z + 1.6);
+        block(stone, 0.52, 0.11, 0.52, -21.3, 2.03, z);
+        // the lane side of the gardens: low walls with a gate
+        tone(block(wall, 0.22, 1.1, 2.2, -30.6, 0.55, z + 1.1), r(0.55, 0.8));
+        block(wood, 0.07, 1.25, 0.9, -30.6, 0.63, z + 2.7);
+      }
+      // gardens: a fence between each, a shed, paving by the shed, washing, a water butt
+      for (let z = Z_A, i = 0; z < Z_B - 4; z += 5.4, i++) {
+        for (let x = -30.4; x < -21.6; x += 0.2) block(wood, 0.17, r(1.25, 1.38), 0.035, x, 0.66, z);
+        const sx = i % 2 ? -23.4 : -28.6, sz = z + r(1.4, 3.6), w = r(1.7, 2.4), d = r(1.8, 2.6), h = r(1.75, 2.1);
+        const shed = i % 3 === 0 ? paleWood : wood;
+        block(shed, w, h, d, sx, h / 2, sz);
+        block(roofs, w + 0.3, 0.09, d + 0.3, sx, h + 0.13, sz, i % 2 ? 0.16 : -0.16);
+        block(doors, 0.05, 1.6, 0.75, sx + (i % 2 ? -w / 2 : w / 2), 0.8, sz);
+        block(slabs, 3.2, 0.03, 2.4, -26, 0.04, z + r(1.6, 3.6));
+        block(shed === wood ? paleWood : wood, 0.5, 0.75, 0.5, sx, 0.38, sz + d / 2 + 0.4);
+        if (i % 2 === 0) {
+          block(doors, 0.06, 1.9, 0.06, -27.4, 0.95, z + 4.2); block(doors, 0.06, 1.9, 0.06, -24.2, 0.95, z + 4.2);
+          block(doors, 3.2, 0.015, 0.015, -25.8, 1.85, z + 4.2);
+          for (let k = 0; k < 4; k++) { const hh = r(0.5, 0.9); block(cloth, r(0.4, 0.65), hh, 0.02, -26.9 + k * 0.72, 1.84 - hh / 2, z + 4.2); }
+        }
+      }
+      merged(wall, brick);
+      merged(stone, stoneTrim);
+      merged(wood, std({ color: 0x3f352b, map: paint, roughness: 0.92 }));
+      merged(paleWood, std({ color: 0x55625e, map: paint, roughness: 0.85 }));
+      merged(roofs, slate);
+      merged(doors, frameMat);
+      merged(slabs, slab);
+      merged(cloth, std({ color: 0x9d998f, roughness: 0.95 }));
+      // rough grass on the verge and in the gardens
+      scatter(tuft, weedMat, 1100, (i, p, rot, s) => {
+        if (i < 700) p.set(r(-21.1, -17.7), 0, r(-55, 14));
+        else p.set(r(-30.2, -21.6), 0, r(-55, 14));
+        rot.set(0, rnd() * 6.28, 0);
+        s.setScalar(i < 700 ? 0.22 + rnd() * rnd() * 0.5 : 0.16 + rnd() * 0.26);
+      }, (c) => c.setHSL(0.14 + rnd() * 0.1, 0.22 + rnd() * 0.2, 0.09 + rnd() * 0.12), backdrop);
+      // brambles and garden shrubs: heaps of small leaves
+      const leafTex = canvas(128, 128, (g) => {
+        g.fillStyle = '#fff';
+        for (let i = 0; i < 90; i++) { g.beginPath(); g.ellipse(14 + rnd() * 100, 14 + rnd() * 100, 8, 4, rnd() * 3.14, 0, 6.29); g.fill(); }
+      });
+      const bush = (() => {
+        const list = [];
+        for (let i = 0; i < 14; i++) {
+          const g = new THREE.PlaneGeometry(0.8, 0.8);
+          g.rotateX((rnd() - 0.5) * 2); g.rotateY(rnd() * 6.28);
+          g.translate((rnd() - 0.5) * 1.1, 0.25 + rnd() * 0.6, (rnd() - 0.5) * 1.1);
+          g.attributes.normal.array.forEach((_, k, a) => { a[k] = k % 3 === 1 ? 1 : 0; });
+          list.push(g);
+        }
+        return mergeGeos(list);
+      })();
+      const leaves = std({ color: 0xffffff, alphaMap: leafTex, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.95 });
+      scatter(bush, leaves, 190, (i, p, rot, s) => {
+        if (i < 110) p.set(r(-20.9, -19), -0.1, r(-60, 14));
+        else p.set(i % 2 ? r(-22.4, -21.8) : r(-30.1, -29.3), 0, r(-58, 14));
+        rot.set(0, rnd() * 6.28, 0);
+        const k = 0.6 + rnd() * 0.8;
+        s.set(k * 1.2, k * (i < 110 ? 0.8 : 1), k * 1.2);
+      }, (c) => c.setHSL(rnd() < 0.2 ? 0.08 : 0.2 + rnd() * 0.08, 0.22 + rnd() * 0.15, 0.035 + rnd() * 0.05), backdrop);
+      // a few garden trees, bare like the rest
+      const limbs = [];
+      for (const [x, z, h] of [[-26, 6, 5.5], [-24, -9, 4.6], [-29, -22, 6.5], [-25, -35, 5], [-28, -50, 6], [-38, -6, 7], [-23.5, -61, 5.5], [-39, -37, 6]]) {
+        for (const a of [0.2, 1.25, 2.3]) {
+          const g = new THREE.PlaneGeometry(h * 0.68, h);
+          g.translate(0, h / 2, 0); g.rotateY(a + rnd()); g.translate(x, 0, z);
+          limbs.push(g);
+        }
+      }
+      merged(limbs, new THREE.MeshBasicMaterial({ color: 0x2e2c29, alphaMap: treeTex, alphaTest: 0.3, side: THREE.DoubleSide }));
+    }
     // the city beyond: roofs, spires and tree crowns right round the horizon
     {
       const skyline = canvas(2048, 256, (g, w, h) => {
@@ -986,7 +1079,13 @@ export default {
     const labelTex = (text) => canvas(768, 96, (g) => {
       g.font = `300 48px ${FONT}`;
       g.textBaseline = 'middle';
-            g.fillStyle = '#050607';
+            // a soft light halo, so a name stays legible over dark trees
+      g.lineJoin = 'round';
+      g.shadowColor = 'rgba(236,234,228,.9)'; g.shadowBlur = 14;
+      g.strokeStyle = 'rgba(236,234,228,.6)'; g.lineWidth = 9;
+      for (let i = 0; i < 2; i++) g.strokeText(text, 8, 50);
+      g.shadowBlur = 0;
+      g.fillStyle = '#050607';
       g.strokeStyle = '#050607';
       g.lineWidth = 1.6;
       g.strokeText(text, 8, 50);
@@ -1258,7 +1357,11 @@ export default {
       shadowTint: [0.008, 0.006, 0.006], mono: [1.06, 1.0, 0.93], monoAmt: 0.24, contrast: 0.34, exposure: 1.16,
     };
     const lookState = (p) => {
+      // past the photograph's viewpoint the air clears by a third
+      const clear = sm(0.1, 0.3, p);
       const state = ctx.look.mix(B07, 'dense', sm(0.92, 1, p));
+      state.fogDensity *= 1 - 0.34 * clear * (1 - sm(0.92, 1, p));
+      state.mist *= 1 - 0.34 * clear * (1 - sm(0.92, 1, p));
       return state;
     };
 

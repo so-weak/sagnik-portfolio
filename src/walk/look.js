@@ -68,7 +68,7 @@ const base = {
   hemiSky: [0.72, 0.78, 0.9], hemiGround: [0.5, 0.38, 0.28], hemiInt: 0.9, envInt: 0.35,
   fogColor: [0.83, 0.72, 0.6], fogDensity: 0.008, mist: 0.02, mistH: 2.2, floorY: 0, glow: 0.35, shaft: 1,
   exposure: 1, bloom: 0.11, bloomTh: 1.05,
-  sky: 'golden', sky2: null, skyMix: 0, photo: 1, skyTint: [1, 1, 1], shadowTint: [0.0, 0.004, 0.012], mono: [1.12, 0.98, 0.8], monoAmt: 0.04, contrast: 0.28, grain: 0.035, vignette: 0.42,
+  sky: 'golden', sky2: null, skyMix: 0, photo: 1, skyTint: [1, 1, 1], skyLow: [1, 1, 1], skyRamp: 0, shadowTint: [0.0, 0.004, 0.012], mono: [1.12, 0.98, 0.8], monoAmt: 0.04, contrast: 0.28, grain: 0.035, vignette: 0.42,
 };
 const P = (o) => ({ ...base, ...o });
 export const PRESETS = {
@@ -93,7 +93,7 @@ export const PRESETS = {
   overcast: P({ zenith: [0.42, 0.47, 0.54], horizon: [0.7, 0.73, 0.76], cloud: [0.84, 0.85, 0.87], cloudShade: [0.39, 0.43, 0.5], sunAz: -20, sunEl: 55, sunColor: [0.85, 0.89, 0.95], sunInt: 1.2, hemiSky: [0.76, 0.82, 0.92], hemiGround: [0.32, 0.32, 0.32], hemiInt: 1.5, envInt: 0.6, fogColor: [0.60, 0.65, 0.70], mistH: 2.5, glow: 0, shaft: 0.2, shadowTint: [0.006, 0.018, 0.032], mono: [0.95, 0.99, 1.05], sky: 'overcast', skyTint: [0.86, 0.9, 0.98], fogDensity: 0.0048, mist: 0.01, contrast: 0.3, monoAmt: 0.08 }),
   dense: P({ zenith: [0.46, 0.48, 0.52], horizon: [0.62, 0.62, 0.63], cloud: [0.72, 0.71, 0.71], cloudShade: [0.45, 0.45, 0.49], sunAz: -15, sunEl: 25, sunColor: [1.0, 0.82, 0.68], sunInt: 1.2, hemiSky: [0.74, 0.76, 0.84], hemiGround: [0.34, 0.29, 0.27], hemiInt: 1.3, envInt: 0.4, fogColor: [0.54, 0.53, 0.55], mistH: 5, glow: 0.25, shaft: 0.4, shadowTint: [0.012, 0.008, 0.018], mono: [1.02, 0.98, 1.0], monoAmt: 0.3, contrast: 0.15, sky: 'overcast', photo: 0.8, skyTint: [0.72, 0.72, 0.76], fogDensity: 0.02, mist: 0.025 }),
   // deep red dusk
-  ember: P({ zenith: [0.1, 0.045, 0.08], horizon: [0.62, 0.17, 0.1], cloud: [0.8, 0.28, 0.14], cloudShade: [0.2, 0.06, 0.09], sunAz: -5, sunEl: 8, sunColor: [1.0, 0.36, 0.18], sunInt: 2.8, hemiSky: [0.52, 0.28, 0.36], hemiGround: [0.3, 0.12, 0.08], hemiInt: 0.85, envInt: 0.22, fogColor: [0.32, 0.10, 0.09], glow: 0.6, shaft: 1.2, bloom: 0.25, bloomTh: 0.85, shadowTint: [0.028, 0.002, 0.006], mono: [1.15, 0.9, 0.82], contrast: 0.3, sky: 'dusk', skyTint: [1.0, 0.46, 0.34], fogDensity: 0.007, mist: 0.012 }),
+  ember: P({ zenith: [0.1, 0.045, 0.08], horizon: [0.62, 0.17, 0.1], cloud: [0.8, 0.28, 0.14], cloudShade: [0.2, 0.06, 0.09], sunAz: -5, sunEl: 8, sunColor: [1.0, 0.36, 0.18], sunInt: 2.8, hemiSky: [0.52, 0.28, 0.36], hemiGround: [0.3, 0.12, 0.08], hemiInt: 0.85, envInt: 0.22, fogColor: [0.32, 0.10, 0.09], glow: 0.6, shaft: 1.2, bloom: 0.25, bloomTh: 0.85, shadowTint: [0.028, 0.002, 0.006], mono: [1.15, 0.9, 0.82], contrast: 0.3, sky: 'ember', skyTint: [0.66, 0.6, 0.68], skyLow: [0.92, 0.52, 0.46], skyRamp: 1, fogDensity: 0.005, mist: 0.01 }),
 };
 
 const copyState = (from, out) => {
@@ -119,7 +119,7 @@ export function createLook({ renderer, scene, camera, quality = 'high' }) {
   const state = copyState(PRESETS.evening, {});
   const pool = Array.from({ length: 8 }, () => copyState(PRESETS.evening, {}));
   let poolAt = 0, time = 0, heading = 0;
-  const tmpC = new THREE.Color();
+  const tmpC = new THREE.Color(), tmpL = new THREE.Color();
   const sunDir = new THREE.Vector3(0, 1, 0);
   // overwritten by the shared wind of life.js when it is there
   const wind = new THREE.Vector3(1, 0, -0.35).normalize();
@@ -167,11 +167,11 @@ export function createLook({ renderer, scene, camera, quality = 'high' }) {
     return k;
   }
   // where the sun of each photograph should stand (degrees, as sunAz)
-  const HOME = { golden: -105, overcast: -50, dusk: -65, night: 40 };
+  const HOME = { golden: -105, overcast: -50, dusk: -65, night: 40, ember: -5 };
 
   const skyU = {
     uA: { value: blank }, uB: { value: blank }, uMix: { value: 0 }, uOffA: { value: 0 }, uOffB: { value: 0 }, uPhoto: { value: 0 },
-    uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uTint: { value: new THREE.Color() },
+    uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uTint: { value: new THREE.Color() }, uLow: { value: new THREE.Color() }, uRamp: { value: 0 },
     uSunC: { value: new THREE.Color() }, uFogC: { value: new THREE.Color() },
     uSun: { value: sunDir }, uStars: { value: 0 }, uGlow: { value: 0.3 }, uHaze: { value: 0.01 }, uTime: { value: 0 },
   };
@@ -179,7 +179,7 @@ export function createLook({ renderer, scene, camera, quality = 'high' }) {
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyU,
     vertexShader: 'varying vec3 d; void main(){ d=position; vec4 p=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.); gl_Position=p.xyww; }',
     fragmentShader: `
-      uniform sampler2D uA,uB; uniform float uMix,uOffA,uOffB,uPhoto,uStars,uGlow,uHaze,uTime; uniform vec3 uZen,uHor,uTint,uSunC,uFogC,uSun; varying vec3 d;
+      uniform sampler2D uA,uB; uniform float uMix,uOffA,uOffB,uPhoto,uStars,uGlow,uHaze,uTime; uniform vec3 uZen,uHor,uTint,uLow,uSunC,uFogC,uSun; uniform float uRamp; varying vec3 d;
       float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
       float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+1.),f.x), f.y); }
       // two-phase flow: clouds creep and reshape without ever smearing
@@ -197,7 +197,9 @@ export function createLook({ renderer, scene, camera, quality = 'high' }) {
           vec2 flow=(vec2(n(dome*2.3), n(dome*2.3+7.3))-.5)*vec2(.006,.009)*smoothstep(.02,.15,y);
           vec3 p=photo(uA, vec2(u+uOffA,v), flow);
           if(uMix>0.) p=mix(p, photo(uB, vec2(u+uOffB,v), flow), uMix);
-          c=mix(c, p*uTint, uPhoto);
+          // a graded sky: one colour low down, another overhead, the photographed cloud kept
+          vec3 tint=mix(uTint, mix(uLow,uTint,smoothstep(0.,.34,y)), uRamp);
+          c=mix(c, pow(p,vec3(1.+.55*uRamp))*tint, uPhoto);
         }
         if(uStars>0.){ vec2 g=floor(r.xz/(r.y+.4)*260.); c+=vec3(step(.9975,h(g))*h(g+3.)*uStars*smoothstep(.1,.4,y)); }
         float s=max(dot(r,uSun),0.);
@@ -353,7 +355,7 @@ export function createLook({ renderer, scene, camera, quality = 'high' }) {
     const A = loadSky(state.sky), B = loadSky(state.sky2 || state.sky), m = state.sky2 && state.sky2 !== state.sky ? state.skyMix : 0;
     const E = (m > 0.5 ? B : A).env; if (E && scene.environment !== E) scene.environment = E;
     col(skyU.uZen.value, state.zenith); col(skyU.uHor.value, state.horizon); col(skyU.uSunC.value, state.sunColor);
-    col(skyU.uTint.value, state.skyTint);
+    col(skyU.uTint.value, state.skyTint); col(skyU.uLow.value, state.skyLow); skyU.uRamp.value = state.skyRamp;
     skyU.uA.value = A.tex || blank; skyU.uB.value = B.tex || blank; skyU.uMix.value = m;
     const offset = (k, name) => k.off - ((Math.PI / 180 * (HOME[name] || 0) - Math.PI / 2) / (Math.PI * 2) + 0.5);
     skyU.uOffA.value = offset(A, state.sky); skyU.uOffB.value = offset(B, state.sky2 || state.sky);
@@ -361,7 +363,7 @@ export function createLook({ renderer, scene, camera, quality = 'high' }) {
     skyU.uPhoto.value = photo;
     // the ground haze takes its colour from the photographed horizon
     col(scene.fog.color, state.fogColor);
-    if (photo > 0) scene.fog.color.lerp(tmpC.copy(A.horizon).lerp(B.horizon, m).multiply(skyU.uTint.value), 0.75 * photo);
+    if (photo > 0) scene.fog.color.lerp(tmpC.copy(A.horizon).lerp(B.horizon, m).multiply(tmpL.copy(skyU.uTint.value).lerp(skyU.uLow.value, state.skyRamp)), 0.75 * photo);
     // fog is air, not a hiding place: in the open, 30 m keeps its contrast
     const open = state.photo > 0.85;
     scene.fog.density = open ? Math.min(state.fogDensity, 0.0055) : state.fogDensity;

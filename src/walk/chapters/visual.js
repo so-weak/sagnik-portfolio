@@ -3,7 +3,7 @@
 // the next stands behind. The walk ends on the bridge photograph that the next chapter brings to life.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { materials, canvasTex, glowMat, quad, STILL, TAN, fit, screenAspect, gradeUniforms, setGrade, trueColour, picturePlane, pictureState } from './hiraeth/lib.js';
+import { materials, canvasTex, glowMat, quad, STILL, STILL_FOCUS, fit, screenAspect, gradeUniforms, setGrade, trueColour, picturePlane, pictureState } from './hiraeth/lib.js';
 
 const sm = THREE.MathUtils.smoothstep;
 const lerp = THREE.MathUtils.lerp;
@@ -32,6 +32,9 @@ const DEPTH = [
   null,
 ];
 
+// the part of each picture a portrait screen keeps, 0 left .. 1 right
+const FOCUS = [STILL_FOCUS, 0.3, 0.36, 0.5, 0.4, 0.56, 0.5];
+
 // [sheet, crop in pixels of the sheet]
 const MAIN = [
   [23, STILL],
@@ -43,7 +46,6 @@ const MAIN = [
 ];
 // the other renders of a sheet, passing at the sides
 const SIDES = {
-  1: [[24, [0, 20, 800, 900]], [24, [802, 482, 1600, 900]]],
   3: [[26, [800, 53, 1600, 502]], [26, [800, 506, 1600, 900]]],
   5: [[28, [0, 0, 800, 450]], [28, [0, 453, 800, 900]]],
 };
@@ -128,14 +130,11 @@ export default {
       (SIDES[k] || []).forEach(([n, crop], i) => {
         const sw = 5.2, sh = (sw * (crop[3] - crop[1])) / (crop[2] - crop[0]), s = i ? 1 : -1;
         const pic = new THREE.Mesh(picturePlane(sw, sh, crop), tc(sheets[n]));
-        pic.position.set(s * (hw + 3.6), i ? -0.3 : 0.2, 0.9);
-        pic.rotation.y = -s * 0.35;
+        pic.position.set(s * (hw + 3.6), i ? -0.3 : 0.2, 1.3);
+        pic.rotation.y = -s * 0.15;
         st.halves[i].add(pic);
       });
     });
-
-    const table = new THREE.Group();
-    stations[0].root.add(table);
 
     // ---------- the frames ----------
     const wall = (k, key, t = 0.07, front = 0.05) => { // the wall around an opening, far wider than the view
@@ -168,17 +167,6 @@ export default {
     {
       const hh = stations[0].h / 2;
       wall(0, 'boards'); boards(0, 'boards', 0.55, 0.06); reveal(0, 'plank', 0.02, 0.16);
-      // the table stands up into view once the picture has been seen whole
-      const put0 = (key, g, x, y, z) => { const m = new THREE.Mesh(g, M[key]); m.position.set(x, y, z); table.add(m); };
-      for (let i = 0; i < 3; i++) put0('plank', new THREE.BoxGeometry(18, 0.13, 0.36), 0, -2.42 - R() * 0.015, 0.75 + i * 0.375);
-      put0('plank', new THREE.BoxGeometry(18, 0.22, 0.08), 0, -2.57, 1.72);
-      const tumbler = (x, z, r, tall, fill) => {
-        const pts = [[0.001, 0], [r * 0.78, 0], [r * 0.82, 0.05], [r * 0.9, tall * 0.5], [r, tall], [r * 0.94, tall], [r * 0.76, 0.07]].map(([a, c]) => new THREE.Vector2(a, c));
-        put0('glass', new THREE.LatheGeometry(pts, 32), x, -2.35, z);
-        if (fill) put0('beer', new THREE.CylinderGeometry(r * 0.87, r * 0.77, tall * fill, 32), x, -2.29 + (tall * fill) / 2, z);
-      };
-      tumbler(2.35, 1.35, 0.21, 0.72, 0.68);
-      tumbler(2.8, 1.05, 0.17, 0.55, 0);
     }
     // 1. lakeview: a timber cabin window, white joinery, snow lying on the sill
     {
@@ -312,17 +300,16 @@ export default {
       if (state.u > 0) z = lerp(z, restZ(k + 1, 0, aspect), sm(state.u, 0, 1));
       // the sideways drift that gives the layers their depth, nothing at either end
       const drift = Math.sin(q * Math.PI) * (k % 2 ? 0.22 : -0.22) * (k === 6 ? 0 : 1) * (state.u > 0 ? 0 : 1);
-      out.pos.set(drift, 0, z);
-      out.look.set(drift * 0.4, 0, z - 8);
+      let fx = 0;
+      if (aspect < 0.85) {
+        const at = (i) => (FOCUS[i] - 0.5) * stations[i].w;
+        fx = state.u > 0 ? lerp(at(k), at(k + 1), sm(state.u, 0, 1)) : at(k);
+      }
+      out.pos.set(fx + drift, 0, z);
+      out.look.set(fx + drift * 0.4, 0, z - 8);
       out.fov = 50;
     };
     const cam = (p, out) => where(p, out, screenAspect());
-    const camNarrow = (p, out) => {
-      where(p, out, screenAspect());
-      // portrait: the picture sits in the upper half, above the text
-      out.look.y -= 8 * TAN * 0.34 * sm(p, 0.02, 0.1) * (1 - sm(p, 0.95, 0.99));
-    };
-
     const P0 = look.presets;
     const framed = pictureState(P0);
     const lookAt = (p) => (p >= 0.97 ? look.mix(framed, 'overcast', sm(p, 0.97, 1) * 0.3) : framed);
@@ -330,8 +317,6 @@ export default {
 
     const update = (p, t) => {
       setGrade(grade, lookAt(p));
-      table.position.y = 0.45 - 1.8 * (1 - sm(p, 0.025, 0.085)) - 3 * sm(p, 0.145, 0.175);
-      table.visible = p > 0.02 && p < 0.18;
       where(p, tmp, screenAspect());
       const { k, u } = state;
       stations.forEach((st, i) => {
@@ -352,6 +337,6 @@ export default {
       }
     };
 
-    return { group, cam, camNarrow, look: lookAt, update, exit: { pos: [0, -6 * S], heading: 0 } };
+    return { group, cam, camNarrow: cam, look: lookAt, update, exit: { pos: [0, -6 * S], heading: 0 } };
   },
 };

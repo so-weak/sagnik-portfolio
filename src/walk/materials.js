@@ -75,6 +75,7 @@ export function surface(set, o = {}) {
     uFlat: { value: o.flat ? 1 : 0 }, uFlatB: { value: o.toFlat ? 1 : 0 },
     uR: { value: o.rough ?? 1 }, uToR: { value: o.toRough ?? o.rough ?? 1 },
     uM: { value: o.metal ?? 0 }, uToM: { value: o.toMetal ?? o.metal ?? 0 },
+    uLayers: { value: o.toLayers ?? 0 },
     uScale: { value: o.scale ?? 0.4 }, uScaleB: { value: o.toScale ?? o.scale ?? 0.4 },
     uBump: { value: o.bump ?? 1 }, uWet: { value: o.wet ?? 0 }, uAge: { value: o.age ?? 0.3 },
     uJoint: { value: new THREE.Vector3(...(o.joint ?? [1, 1, 0])) }, // block length, course height, strength
@@ -96,7 +97,7 @@ export function surface(set, o = {}) {
       .replace('#include <common>', `#include <common>
         ${defs}
         varying vec3 vW; varying vec3 vWN;
-        uniform float uP,uStart,uStagger,uDur,uR,uToR,uM,uToM,uScale,uScaleB,uBump,uCon,uConB,uFlat,uFlatB,uWet,uAge,uClock;
+        uniform float uP,uStart,uStagger,uDur,uR,uToR,uM,uToM,uScale,uScaleB,uBump,uCon,uConB,uFlat,uFlatB,uWet,uAge,uClock,uLayers;
         uniform vec3 uTint,uTo,uMean,uMeanB,uJoint;
         uniform sampler2D uMap,uNor,uRough,uMapB,uNorB,uRoughB,uNoise;
         float gB, gWet, gPud; vec2 gUv, gUvB, gDx, gDy;
@@ -143,7 +144,10 @@ export function surface(set, o = {}) {
         vec3 col=ca;
         #ifdef MORPH
           if(gB>0.){ vec2 k0=gUv, a=gDx, b=gDy; gUv=gUvB; gDx=dFdx(gUvB); gDy=dFdy(gUvB);
-            vec3 cb=mix(mix(uMeanB,tex(uMapB).rgb,uConB), vec3(1.), uFlatB)*uTo*(.92+.16*big.b); gUv=k0; gDx=a; gDy=b; col=mix(ca,cb,gB); }
+            vec3 cb=mix(mix(uMeanB,tex(uMapB).rgb,uConB), vec3(1.), uFlatB)*uTo*(.92+.16*big.b); gUv=k0; gDx=a; gDy=b;
+            // fine earth layers, where the new surface has them
+            cb*=1.+uLayers*(2.*texture2D(uNoise,vec2(.37,floor(wp.y/.23+mid.r*.25)*.137)).r-1.)*side;
+            col=mix(ca,cb,gB); }
         #endif
         // damp dark foot with a little green, paler weathered tops
         float foot=1.-smoothstep(0.,.5+1.1*big.g*mid.r*2., vW.y);

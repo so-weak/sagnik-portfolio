@@ -51,9 +51,9 @@ h2.head{font-size:clamp(46px,min(4.6vw,8vh),84px)}
 .ln{display:block;white-space:nowrap}
 
 .col p{max-width:28em}
-.col .story,.col .method,.col .lead,.col .body{font-family:var(--display);font-weight:400;line-height:1.42;text-wrap:pretty}
-.col .story{font-size:clamp(21px,min(1.7vw,2.9vh),27px);max-width:20.5em}
-.col .lead,.col .method{font-size:clamp(22px,min(1.9vw,3.2vh),30px);line-height:1.32;max-width:19em}
+.col .story,.col .method{font-size:18px;line-height:1.65;max-width:25em;text-wrap:pretty}
+.col .lead,.col .body{font-family:var(--display);font-weight:400;line-height:1.42;text-wrap:pretty}
+.col .lead{font-size:clamp(22px,min(1.9vw,3.2vh),30px);line-height:1.32;max-width:19em}
 .col .body{font-size:clamp(19px,2.4vh,22px);max-width:22em}
 .name{font-weight:400;font-size:30px;letter-spacing:0}
 .meta,.figures{display:flex;flex-wrap:wrap;column-gap:28px;row-gap:4px;font-size:15px;letter-spacing:.04em}
@@ -86,7 +86,7 @@ html.webgl #world{visibility:visible}
 #labels{position:fixed;inset:0;z-index:1;pointer-events:none;overflow:hidden;font-weight:300;color:var(--fg)}
 main{position:relative;z-index:2}
 
-#loading{display:none;position:fixed;inset:0;z-index:40;place-items:center;background:#121112;pointer-events:none}
+#loading{display:none;position:fixed;inset:0;z-index:0;place-items:center;background:radial-gradient(120% 90% at 68% 62%,#4a2f22,#21150f 48%,#0f0c0b);pointer-events:none}
 html.webgl #loading{display:grid;animation:giveup 1s 20s forwards;transition:opacity 1.2s,visibility 1.2s}
 html.webgl.ready #loading{opacity:0;visibility:hidden}
 #loading svg{width:min(240px,60vw);fill:none;stroke:var(--light);stroke-width:.8}
@@ -117,7 +117,7 @@ section{position:relative}
 .b-index .col{width:max(var(--colw),min(48vw,700px))}
 .index{border:0}
 .col>.index{margin-top:26px}
-.row{position:relative;display:grid;grid-template-columns:2.4em 1fr auto;align-items:baseline;gap:14px;padding:5px 0;font-size:18px}
+.row{position:relative;display:grid;grid-template-columns:2.4em auto 1fr;align-items:baseline;gap:18px;padding:5px 0;font-size:18px}
 .row .num{font-size:24px}
 .row h3{font-size:clamp(40px,min(3.7vw,6.4vh),56px);line-height:1.12;text-wrap:nowrap}
 .row h3 a{text-decoration:none}
@@ -127,6 +127,7 @@ section{position:relative}
 .row::before{content:'';position:absolute;inset:-6px -40px;z-index:-1;opacity:0;transition:opacity .35s;
   background:radial-gradient(closest-side,rgba(255,238,205,.2),rgba(255,238,205,.08) 60%,transparent)}
 .row:hover::before,.row:focus-within::before{opacity:1}
+.col>h2+*{margin-top:28px}
 .code{font-family:var(--display);font-style:italic;font-weight:300;font-size:22px}
 
 /* ---------- the drawings: the only framed things ---------- */
@@ -268,7 +269,7 @@ html.webgl .board::before{width:135%;height:190%}
   .row h3{font-size:clamp(30px,8.6vw,48px);text-wrap:balance}
   .code{grid-column:2;font-size:18px;line-height:1.1}
   .sheet,.many .sheet{width:min(78vw,420px)}
-  .sheets{width:100%;padding:24px 22px 30px;gap:18px}
+  .sheets{width:100%;padding:24px 22px 30px;gap:18px;scroll-padding-inline:22px}
   html.webgl .stick{flex-direction:row}
   html.webgl .col{width:100%}
 
@@ -292,8 +293,8 @@ html.webgl .board::before{width:135%;height:190%}
   html.webgl h1{font-size:clamp(42px,11.8vw,72px)}
   html.webgl h2{font-size:clamp(42px,12vw,72px)}
   html.webgl h2.head{font-size:38px}
-  html.webgl .col .story{font-size:20px;line-height:1.38}
-  html.webgl .col .lead,html.webgl .col .method{font-size:21px}
+  html.webgl .col .story,html.webgl .col .method{font-size:18px;line-height:1.6}
+  html.webgl .col .lead{font-size:21px}
   html.webgl .col .body{font-size:17.5px}
   html.webgl .name{font-size:26px}
   html.webgl .meta{font-size:14px;column-gap:20px}
@@ -338,4 +339,30 @@ html.webgl .board::before{width:135%;height:190%}
   body{font-size:clamp(17px,.5vw + 10px,20px)}
   .meta,figcaption,.btn,.tools,.recog li,.timeline li li{font-size:.92em}
   .cap figcaption{font-size:1.05em}
+}
+
+/* ---------- legibility ---------- */
+/* small lines never under 14px */
+.meta,.tools,.recog li,.timeline .when,.timeline li li,figcaption,.cap figcaption,.btn,footer,.lb-count{font-size:max(14px,.92em)}
+.cap figcaption{font-size:18px}
+/* reading paragraphs get a deeper shade, still with no edge */
+html.webgl .col:has(.story,.method)::before{background:radial-gradient(closest-side,rgba(8,8,11,.68) 0,rgba(8,8,11,.66) 34%,rgba(8,8,11,.5) 56%,rgba(8,8,11,.24) 76%,rgba(8,8,11,.07) 90%,transparent 100%)}
+@media (max-width:959px){
+  .meta,.tools,.recog li,.timeline .when,.timeline li li,figcaption,.btn,footer,.lb-count,
+  html.webgl .meta,html.webgl .tools,html.webgl .recog li,html.webgl .b-hero .intro{font-size:max(15px,.92em)}
+}
+/* phones: nothing sits on the bottom edge */
+@media (max-width:959px) and (orientation:portrait){
+  html.webgl .stick,html.webgl .b-hero .stick,html.webgl .b-sheets .stick{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+  html.webgl .b-sheets .stick{padding-bottom:env(safe-area-inset-bottom)}
+  html.webgl .sheets{padding-bottom:48px}
+}
+/* titles over sky, pictures and sheet captions need the same depth */
+html.webgl .col:has(.story,.method)::before,html.webgl .b-title .col::before,html.webgl .b-viz .col::before,html.webgl .board::before{
+  background:radial-gradient(closest-side,rgba(8,8,11,.68) 0,rgba(8,8,11,.66) 40%,rgba(8,8,11,.54) 60%,rgba(8,8,11,.28) 78%,rgba(8,8,11,.08) 91%,transparent 100%)}
+html.webgl .board::before{top:78%;width:150%;height:170%}
+@media (max-width:959px) and (orientation:portrait){
+  /* the long list starts higher than the foot shade, so it brings its own */
+  html.webgl .b-index .col::before{display:block;width:170%;height:135%;
+    background:radial-gradient(closest-side,rgba(8,8,11,.55),rgba(8,8,11,.48) 55%,rgba(8,8,11,.2) 80%,transparent)}
 }

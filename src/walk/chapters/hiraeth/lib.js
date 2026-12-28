@@ -125,16 +125,12 @@ export function label(text, h = 0.55) {
   const w = Math.ceil(probe.measureText(text).width) + 16;
   const tex = canvasTex(w, px * 1.5, (g) => {
     g.font = font;
-    g.shadowColor = '#e8e4da';
-    g.shadowBlur = 5;
-    g.fillStyle = '#1d1a17';
+    g.fillStyle = '#000';
     g.textBaseline = 'middle';
-    g.fillText(text, 8, px * 0.7);
-    g.shadowBlur = 0;
-    g.fillText(text, 8, px * 0.7);
+        g.fillText(text, 8, px * 0.7);
     g.fillRect(8, px * 1.32, w - 16, 2);
   });
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0x3a342c, transparent: true, depthTest: false, depthWrite: false, fog: false }));
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
   s.scale.set((h * 1.5 * w) / (px * 1.5), h * 1.5, 1);
   s.center.set(0, 0);
   s.renderOrder = 10;
@@ -145,8 +141,9 @@ export function label(text, h = 0.55) {
 export const TAN = Math.tan((25 * Math.PI) / 180); // half of the 50 degree lens used on pictures
 // sheet crops in pixels of the 1600 x 900 sheet: [x0, y0, x1, y1]
 export const STILL = [142, 150, 1553, 840];
-// camera distance at which a w x h picture fills a screen of the given aspect (portrait: most of its width)
-export const fit = (w, h, aspect) => (aspect >= 0.85 ? Math.min(w / (2 * TAN * aspect), h / (2 * TAN)) * 0.95 : (w * 0.62) / (2 * TAN * aspect));
+// camera distance at which a w x h picture covers a screen of the given aspect
+export const fit = (w, h, aspect) => Math.min(w / (2 * TAN * aspect), h / (2 * TAN)) * 0.95;
+export const STILL_FOCUS = 0.47; // the part of the still life a portrait screen keeps, 0 left .. 1 right
 export const screenAspect = () => window.innerWidth / Math.max(1, window.innerHeight);
 
 export const gradeUniforms = () => ({ uExp: { value: 1 }, uMono: { value: new THREE.Vector3(1, 1, 1) }, uMonoAmt: { value: 0 }, uCon: { value: 0 }, uTint: { value: new THREE.Vector3() } });

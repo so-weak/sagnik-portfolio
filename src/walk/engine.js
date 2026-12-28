@@ -151,21 +151,22 @@ export async function startEngine({ canvas, keys, loaders, createLook, createMat
       dirty = true;
     }
 
-    let want = 0, building = null;
-    function ensure(upTo) {
-      want = Math.max(want, Math.min(slots.length - 1, upTo));
-      if (building) return building;
-      if (!slots.some((s) => s.state !== 'ready' && s.i <= want)) return Promise.resolve();
-      building = (async () => {
-        for (;;) {
-          const next = slots.find((s) => s.state !== 'ready');
-          if (!next || next.i > want) break;
+    // build where the visitor is first, then outwards from there (chapters do not depend on each other)
+    let focus = 0, reach = 0, building = null;
+    function pick() {
+      for (let d = 0; d <= reach; d++) for (const i of [focus + d, focus - d]) if (slots[i] && slots[i].state !== 'ready') return slots[i];
+      return null;
+    }
+    function ensure(at, around = 0) {
+      focus = at; reach = around;
+      if (!building && pick()) building = (async () => {
+        for (let next; (next = pick());) {
           await buildSlot(next);
           await new Promise((r) => setTimeout(r, 0));
         }
         building = null;
       })();
-      return building;
+      return building || Promise.resolve();
     }
 
     // ---------- camera and light ----------
@@ -270,18 +271,20 @@ export async function startEngine({ canvas, keys, loaders, createLook, createMat
     const frame = { a: slots[0], pa: 0, b: null, pb: 0, u: 0, type: 'fade' };
     function draw(dt) {
       const { a, pa, b, pb, u } = frame;
-      const second = b && u >= 0.5;
+      // the pictures change only in the middle of the overlap, where both cameras are at rest
+      const k = !b ? 0 : THREE.MathUtils.clamp(frame.type === 'fade' ? (u - 0.42) / 0.16 : (u - 0.2) / 0.6, 0, 1);
+      const second = b && k >= 0.5;
       renderer.info.reset();
       // events belong to the chapter that fills most of the frame
       if (!b) alive(a, pa, dt, true);
       else { alive(a, pa, second ? 0 : dt, !second); alive(b, pb, second ? dt : 0, second); }
-      if (!b || u <= 0.001) renderChapter(a, pa, dt);
-      else if (u >= 0.999) renderChapter(b, pb, dt);
+      if (!b || k <= 0.001) renderChapter(a, pa, dt);
+      else if (k >= 0.999) renderChapter(b, pb, dt);
       else {
         makePictures();
         blendU.tA.value = side(0, a, pa, dt);
         blendU.tB.value = side(1, b, pb, 0);
-        blendU.u.value = u; blendU.mode.value = MODES[frame.type] || 0; blendU.aspect.value = camera.aspect;
+        blendU.u.value = k; blendU.mode.value = MODES[frame.type] || 0; blendU.aspect.value = camera.aspect;
         // the radial cut opens from where the first view is heading
         if (frame.type === 'radial') {
           pose(a, pa);
@@ -377,31 +380,32 @@ export async function startEngine({ canvas, keys, loaders, createLook, createMat
         frame.a = slotOf(key); frame.b = null; frame.u = 0;
         frame.pa = !c ? at.p : key === c.from ? c.pFrom : c.pTo;
       }
-      const want = !!frame.b && frame.u > 0.001 && frame.u < 0.999;
+      const edge = frame.type === 'fade' ? 0.42 : 0.2;
+      const want = !!frame.b && frame.u > edge && frame.u < 1 - edge;
       if (want !== cutting) { cutting = want; if (dpr >= 1.5) resize(); }
       return true;
     }
 
-    let lastScroll = -1, restSince = 0;
+    let lastScroll = -1, restSince = 0, jumped = false, lookReady = !tl;
     function step(dt) {
       const t = held ?? target();
       const moving = Math.abs(t - cur) > 0.01;
       if (reduce.matches || held != null) cur = t;
       else {
-        if (Math.abs(t - cur) > innerHeight * 1.5) { blink(); cur = t; }
+        if (Math.abs(t - cur) > innerHeight * 1.5) { jumped = true; cur = t; dirty = true; }
         cur += (t - cur) * (1 - Math.exp(-dt * 6));
         if (Math.abs(t - cur) < 0.3) cur = t;
       }
       tl.at(cur, here);
-      // the next chapter at once; the one after when the visitor pauses, so building never interrupts a walk
+      // this chapter first, then its neighbours; after a rest, the rest of the walk (desktop)
       if (moving) restSince = performance.now();
-      // a longer rest on a desktop: finish the whole walk, so nothing is built under a moving visitor
-      const rest = performance.now() - restSince;
-      ensure(rest > 2000 && quality === 'high' ? slots.length - 1 : slotOf(here.key).i + (rest > 500 ? 2 : 1));
+      ensure(slotOf(here.key).i, performance.now() - restSince > 2000 && quality === 'high' ? slots.length : 1);
       const scrolled = scrollY !== lastScroll;
       lastScroll = scrollY;
       if (reduce.matches && !dirty && !moving && !scrolled) return;
-      if (compose(here)) {
+      // a far jump waits for its own chapter rather than showing the far side of a cut
+      if (lookReady && (!jumped || ready(here.key)) && compose(here)) {
+        if (jumped) { jumped = false; blink(); }
         draw(dt);
         dirty = false;
         reveal();
@@ -457,11 +461,12 @@ export async function startEngine({ canvas, keys, loaders, createLook, createMat
       canvas.style.opacity = '1';
       return info();
     };
-    const upTo = async (i) => { while (slots[i].state !== 'ready') await ensure(i); };
+    const upTo = async (i) => { while (slots[i].state !== 'ready') await ensure(i); lookReady = true; };
     const seekC = async (c) => {
       held = c; scrollTo(0, c - innerHeight / 2);
       tl.at(c, here);
-      await upTo(Math.min(slots.length - 1, slotOf(here.key).i + 1));
+      const i = slotOf(here.key).i;
+      for (const n of [i - 1, i, i + 1]) if (slots[n]) await upTo(n);
       compose(here);
       cur = c; emit(here, cur);
       return settle();
@@ -476,7 +481,7 @@ export async function startEngine({ canvas, keys, loaders, createLook, createMat
       keys, info, bench, luma, seekChapter, slots, scene, camera, renderer,
       // u of the way through the cut from chapter i into chapter i+1 (real page only)
       seekCut: async (i, u) => { await upTo(i + 1); return seekC(tl.cForCut(keys[i + 1], Math.min(0.999, Math.max(0.001, u)))); },
-      build: () => ensure(slots.length - 1),
+      build: () => ensure(0, slots.length),
       release: () => { held = null; },
       state: () => slots.map((s) => ({ key: s.key, state: s.state, mist: !!s.ch?.mist, ms: Math.round(s.ms || 0) })),
       seekScroll: async (f) => {
@@ -494,11 +499,12 @@ export async function startEngine({ canvas, keys, loaders, createLook, createMat
     // ---------- start ----------
     if (tl) {
       tl.measure();
+      // a reload or a #link puts the page somewhere else only around the load event: wait for that
+      if (document.readyState !== 'complete') await Promise.race([new Promise((r) => addEventListener('load', r, { once: true })), new Promise((r) => setTimeout(r, 1500))]);
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      tl.measure();
       cur = target();
-      const first = slotOf(tl.at(cur).key).i;
-      await ensure(Math.min(slots.length - 1, first + 1));
-      ensure(first + 2);
-      await Promise.race([look.ready, new Promise((r) => setTimeout(r, 2500))]);
+      Promise.race([look.ready, new Promise((r) => setTimeout(r, 2500))]).then(() => { lookReady = true; dirty = true; });
       document.fonts?.ready.then(() => { tl.measure(); dirty = true; });
       requestAnimationFrame((now) => { last = now; loop(now); });
     }

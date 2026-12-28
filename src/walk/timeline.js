@@ -16,18 +16,36 @@ export const TABLE = [
   { id: 'about', key: 'about', p0: 0, p1: 1, vh: 420, beats: [0.16, 0.4, 0.64, 0.86] },
   { id: 'contact', key: 'contact', p0: 0, p1: 1, vh: 200, beats: [0.4, 1] },
 ];
-export const OVERLAP = 0.6; // of the screen height, centred on each chapter border
+// overlap of two chapters, of the screen height, centred on their border: a plain fade holds bare
+// surfaces, so it is shorter than the two shaped cuts
+export const OVERLAP = { fade: 0.4, sweep: 0.6, radial: 0.6 };
 const BLEND = { 'babylon>technical': 'sweep', 'technical>hiraeth': 'radial' };
+const typeOf = (from, to) => BLEND[`${from}>${to}`] || 'fade';
+const spanOf = (from, to) => OVERLAP[typeOf(from, to)] * innerHeight;
 
 const clamp01 = (t) => Math.min(1, Math.max(0, t));
 // piecewise linear through [c, p] points
-function along(pts, x, from = 0, to = 1) {
+function along(pts, x) {
+  const from = 0, to = 1;
   if (x <= pts[0][from]) return pts[0][to];
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i];
     if (x <= b[from]) return a[to] + (b[to] - a[to]) * (x - a[from]) / (b[from] - a[from] || 1);
   }
   return pts[pts.length - 1][to];
+}
+
+// p for scroll position c: linear between the beats, easing to rest where the chapter is held
+function pOf(ch, c) {
+  const P = ch.pts, n = P.length;
+  const soft = (a, b, m0, m1) => {
+    const h = b[0] - a[0], t = clamp01((c - a[0]) / h), t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * a[1] + (t3 - 2 * t2 + t) * h * m0 + (-2 * t3 + 3 * t2) * b[1] + (t3 - t2) * h * m1;
+  };
+  const slope = (a, b) => (b[1] - a[1]) / (b[0] - a[0] || 1);
+  if (ch.holdIn && n > 2 && c < P[1][0]) return soft(P[0], P[1], 0, Math.min(slope(P[1], P[2]), 3 * slope(P[0], P[1])));
+  if (ch.holdOut && n > 2 && c > P[n - 2][0]) return soft(P[n - 2], P[n - 1], Math.min(slope(P[n - 3], P[n - 2]), 3 * slope(P[n - 2], P[n - 1])), 0);
+  return along(P, c);
 }
 
 export function createTimeline(keys = KEYS) {
@@ -39,7 +57,7 @@ export function createTimeline(keys = KEYS) {
     maxC: 1,
     minC: 0,
     measure() {
-      const V = innerHeight, half = OVERLAP * V / 2;
+      const V = innerHeight;
       secs = [];
       rows.forEach((r, n) => {
         const el = document.getElementById(r.id);
@@ -55,12 +73,15 @@ export function createTimeline(keys = KEYS) {
         if (!c || c.key !== s.key) chapters.push(c = { key: s.key, list: [] });
         c.list.push(s);
       }
-      // each chapter runs from 0 at the start of its overlap to 1 at the end of the next one;
+      // each chapter rests at 0 until u = .58 of the cut into it, and at 1 from u = .42 of the cut out of it;
       // section boundaries and the first and last text beat stay exactly at p = q
       chapters.forEach((c, i) => {
         const first = c.list[0], last = c.list[c.list.length - 1];
-        const start = i ? first.T - half : first.T;
-        const end = i < chapters.length - 1 ? last.T + last.H + half : Math.min(last.T + last.H, tl.maxC);
+        c.holdIn = i > 0; c.holdOut = i < chapters.length - 1;
+        const halfIn = c.holdIn ? spanOf(chapters[i - 1].key, c.key) / 2 : 0;
+        const halfOut = c.holdOut ? spanOf(c.key, chapters[i + 1].key) / 2 : 0;
+        const start = c.holdIn ? first.T + 0.16 * halfIn : first.T;
+        const end = c.holdOut ? last.T + last.H - 0.16 * halfOut : Math.min(last.T + last.H, tl.maxC);
         const at = (s, q) => [s.T + s.H * q, s.p0 + (s.p1 - s.p0) * q];
         const pts = [[start, 0], at(first, first.beats[0])];
         for (const s of c.list.slice(1)) pts.push(at(s, 0));
@@ -78,16 +99,16 @@ export function createTimeline(keys = KEYS) {
       let s = secs[0];
       for (let i = 1; i < secs.length && c >= secs[i].T; i++) s = secs[i];
       const n = chapters.findIndex((x) => x.key === s.key), ch = chapters[n];
-      out.sec = s; out.q = clamp01((c - s.T) / s.H); out.key = s.key; out.p = along(ch.pts, c);
+      out.sec = s; out.q = clamp01((c - s.T) / s.H); out.key = s.key; out.p = pOf(ch, c);
       out.cut = null;
-      const half = OVERLAP * innerHeight / 2;
       for (let i = Math.max(1, n); i <= n + 1 && i < chapters.length; i++) {
         const border = chapters[i].list[0].T;
+        const half = spanOf(chapters[i - 1].key, chapters[i].key) / 2;
         if (Math.abs(c - border) >= half) continue;
         const a = chapters[i - 1], b = chapters[i];
         cut.from = a.key; cut.to = b.key; cut.u = (c - border + half) / (2 * half);
-        cut.pFrom = along(a.pts, c); cut.pTo = along(b.pts, c);
-        cut.type = BLEND[`${a.key}>${b.key}`] || 'fade';
+        cut.pFrom = pOf(a, c); cut.pTo = pOf(b, c);
+        cut.type = typeOf(a.key, b.key);
         out.cut = cut;
       }
       return out;
@@ -95,12 +116,15 @@ export function createTimeline(keys = KEYS) {
     // where to scroll for chapter p
     cFor(key, p) {
       const ch = chapters.find((x) => x.key === key);
-      return ch ? along(ch.pts, p, 1, 0) : 0;
+      if (!ch) return 0;
+      let lo = ch.pts[0][0], hi = ch.pts[ch.pts.length - 1][0];
+      for (let i = 0; i < 30; i++) { const mid = (lo + hi) / 2; if (pOf(ch, mid) < p) lo = mid; else hi = mid; }
+      return (lo + hi) / 2;
     },
     // the scroll position u of the way through the cut into chapter `key`
     cForCut(key, u) {
-      const ch = chapters.find((x) => x.key === key);
-      return ch.list[0].T + (u - 0.5) * OVERLAP * innerHeight;
+      const n = chapters.findIndex((x) => x.key === key);
+      return chapters[n].list[0].T + (u - 0.5) * spanOf(chapters[n - 1].key, key);
     },
     // nearest resting point, for reduced motion
     beat(c) {

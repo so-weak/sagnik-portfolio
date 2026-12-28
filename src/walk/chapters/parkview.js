@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { FH, BAY, box, plane, paint, makeModules, railTexture, createMaterials } from './parkview/facade.js';
 import * as S from './parkview/site.js';
+import { pierMaterial } from '../pier.js';
 
 const { X, Z, P, STILT, WING } = S;
 const DEG = Math.PI / 180;
@@ -388,7 +389,7 @@ export default {
     await tick();
 
     /* ---------- clubhouse (m15): two tilted roof planes over a terrace pool ---------- */
-    const water = new THREE.MeshStandardMaterial({ color: 0x1f5f66, roughness: 0.05, metalness: 0.15, envMapIntensity: 2.2, transparent: true, opacity: 0.92 });
+    const water = new THREE.MeshStandardMaterial({ color: 0x1f5f66, roughness: 0.05, metalness: 0.15, envMapIntensity: 2.2 });
     lifeOn('ripples', water);
     const club = new THREE.Group(); group.add(club);
     const [clx, clz] = S.CLUB;
@@ -428,7 +429,7 @@ export default {
       bx(dark, 0.1, T - 0.6, -1, 7, 0.3, 11);
       bx(white, 0.1, T + 0.2, 1.4, 7, 0.1, 0.35);
       const pool = new THREE.Mesh(new THREE.PlaneGeometry(PX1 - PX0, PZ1 - PZ0, 1, 1).rotateX(-Math.PI / 2), water);
-      pool.position.set((PX0 + PX1) / 2, T + 0.12, (PZ0 + PZ1) / 2); pool.receiveShadow = true; g.add(pool);
+      pool.position.set((PX0 + PX1) / 2, T + 0.12, (PZ0 + PZ1) / 2); pool.receiveShadow = false; g.add(pool);
       bx(white, PX0, T + 0.2, (PZ0 + PZ1) / 2, 0.3, 0.12, PZ1 - PZ0);
       bx(white, PX1, T + 0.2, (PZ0 + PZ1) / 2, 0.3, 0.12, PZ1 - PZ0);
       bx(white, 0.1, T + 0.2, PZ0, 7, 0.12, 0.3); bx(white, 0.1, T + 0.2, PZ1, 7, 0.12, 0.3);
@@ -484,9 +485,62 @@ export default {
       inst(g, gl, lowSet.glass, glassL, false);
       inst(g, gl, F.flat({ color: 0x22262a, rough: 0.35, metal: 0.5, map: rail, double: true }), rails, false);
       inst(g, bushGeo, potLeaf, leaves);
+      // loungers with side tables, and planters between them, round the water
+      const teak = [], cushion = [], planter = [], green2 = [];
+      const D = T + 0.25; // top of the deck tiles
+      const lounger = (x, z, dir) => { // dir: which way the feet point along x
+        bx(teak, x, D + 0.18, z, 1.75, 0.1, 0.72);
+        for (const dx of [-0.75, 0.75]) for (const dz of [-0.3, 0.3]) bx(teak, x + dx, D, z + dz, 0.08, 0.2, 0.08);
+        bx(cushion, x + dir * 0.2, D + 0.28, z, 1.3, 0.1, 0.64);
+        cushion.push(new THREE.Matrix4().compose(new THREE.Vector3(x - dir * 0.66, D + 0.52, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -dir * 0.95), new THREE.Vector3(0.68, 0.1, 0.64)).multiply(mat4(0, -0.5, 0)));
+      };
+      for (const z of [-4.6, -3.2, -0.6, 0.8, 3.4]) lounger(5.4, z, -1);
+      for (const z of [-2.4, -1.0, 1.8]) lounger(-5.2, z, 1);
+      for (const z of [-3.9, 0.1, 2.3]) bx(teak, 5.8, D, z, 0.4, 0.45, 0.4);
+      const bed = (x, z, w, d) => {
+        bx(planter, x, D, z, w, 0.42, d);
+        const n = Math.round(Math.max(w, d) / 0.55);
+        for (let i = 0; i < n; i++) { const t = (i + 0.5) / n - 0.5, k = 0.9 + rnd() * 0.7; green2.push(mat4(x + (w > d ? t * w : 0), D + 0.22 - 0.3 * k, z + (w > d ? 0 : t * d), rnd() * 6.3, k, k, k)); }
+      };
+      bed(8.3, -0.5, 0.8, 17); bed(1, -9.5, 11, 0.8); bed(5.6, 7.6, 4.6, 0.8); bed(-5.6, -3.9, 4.6, 0.6);
+      bx(dark, -4.6, D, -4.27, 1.1, 2.1, 0.06);
+      // palms in tubs at the far corners of the water
+      for (const [x, z] of [[4.4, -8], [7.2, -7.2], [-2.6, -8.3]]) {
+        bx(planter, x, D, z, 0.8, 0.6, 0.8); bx(teak, x, D + 0.6, z, 0.14, 1.5, 0.14);
+        for (const [dy, k] of [[1.75, 1.9], [2.25, 1.4]]) green2.push(mat4(x, D + dy - 0.55 * k, z, rnd() * 6.3, k, k, k));
+      }
+      inst(g, unit, F.surface({ map: 'timber_d', tint: 0x9a7450, size: 1.6, mean: 0.14, contrast: 0.45 }), teak);
+      inst(g, unit, new THREE.MeshStandardMaterial({ color: 0xc9c0ae, roughness: 0.95 }), cushion);
+      inst(g, unit, new THREE.MeshStandardMaterial({ color: 0x4a3b30, roughness: 0.9 }), planter);
+      inst(g, bushGeo, potLeaf, green2);
       // basketball court beside it
-      const court = new THREE.Mesh(new THREE.PlaneGeometry(14, 23).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x385a63, roughness: 0.6 }));
+      const court = new THREE.Mesh(new THREE.PlaneGeometry(14, 23).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3d4f49, roughness: 0.92 }));
       court.position.set(X(420) - clx, 0.035, Z(998) - clz); court.receiveShadow = true; g.add(court);
+      const lines = [], cx0 = court.position.x, cz0 = court.position.z;
+      for (const x of [-6.4, 6.4]) bx(lines, cx0 + x, 0.04, cz0, 0.09, 0.006, 21.4);
+      for (const z of [-10.7, -4.8, 0, 4.8, 10.7]) bx(lines, cx0, 0.04, cz0 + z, 12.8, 0.006, 0.09);
+      // paving joints in the ground about the clubhouse
+      const joints = [];
+      for (let x = -11; x <= 25; x += 2.4) bx(joints, x, 0.022, 3, 0.07, 0.006, 40);
+      for (let z = -17; z <= 23; z += 2.4) bx(joints, 7, 0.022, z, 36, 0.006, 0.07);
+      // planting beds against the walls and round the paving, and small trees in them
+      const earth = [], shrubs = [], stems = [], heads = [];
+      const gbed = (x, z, w, d) => {
+        bx(earth, x, 0, z, w, 0.3, d);
+        const n = Math.round((w * d) / 0.7);
+        for (let i = 0; i < n; i++) { const k = 0.8 + rnd() * 1.1; shrubs.push(mat4(x + (rnd() - 0.5) * (w - 0.6), 0.25 - 0.4 * k, z + (rnd() - 0.5) * (d - 0.6), rnd() * 6.3, k * 1.2, k, k * 1.2)); }
+      };
+      gbed(12.5, -1, 3, 18); gbed(-10.6, 14, 2, 8); gbed(3, 17, 13, 3); gbed(19, 8, 4, 9); gbed(18, -13, 8, 4); gbed(-2, -15, 12, 3);
+      for (const [x, z, k] of [[12.5, -8, 1], [12.6, -1, 0.85], [12.4, 6, 1.1], [1, 17, 0.9], [7.5, 17, 1], [19, 6, 1.15], [19, 11, 0.9], [17, -13, 1], [-6, -15, 1.1], [1, -15, 0.9]]) {
+        stems.push(mat4(x, 0, z, 0, 0.18 * k, 2.6 * k, 0.18 * k));
+        heads.push(mat4(x, 3.3 * k, z, rnd() * 6.3, k, k, k));
+      }
+      inst(g, unit, new THREE.MeshStandardMaterial({ color: 0xc8c6bc, roughness: 0.8 }), lines, false);
+      inst(g, unit, new THREE.MeshStandardMaterial({ color: 0x4d4a42, roughness: 0.9 }), joints, false);
+      inst(g, unit, new THREE.MeshStandardMaterial({ color: 0x3b3227, roughness: 1 }), earth, false);
+      inst(g, bushGeo, potLeaf, shrubs, false);
+      inst(g, unit, new THREE.MeshStandardMaterial({ color: 0x3d3128, roughness: 0.95 }), stems, false);
+      inst(g, clump(low ? 110 : 190, 1.5, 0.6, 63, 0.8), treeLeaf, heads);
     }
 
     /* ---------- central plaza: the white domed pavilion of m14 ---------- */
@@ -686,11 +740,11 @@ export default {
     /* ---------- the steel pier we come out from behind ---------- */
     const pier = new THREE.Group(); group.add(pier);
     {
-      const skin = steel.clone(); skin.color.setHex(0x17181a); skin.roughness = 0.55;
-      const part = (w, h, d, x, z) => { const m = new THREE.Mesh(paint(new THREE.BoxGeometry(w, h, d).toNonIndexed(), 1), skin); m.position.set(x, 0, z); pier.add(m); };
-      part(2.3, 6, 0.12, 0, -0.06);
-      part(0.14, 6, 0.1, -1.08, 0.04); part(0.14, 6, 0.1, 0.62, 0.04);
-      for (let y = -2.4; y < 2.6; y += 0.8) for (const x of [-0.9, 0.44]) part(0.035, 0.035, 0.03, x, 0.0);
+      // one face 1.4 m wide with flanges at its edges, the splice and rivets worked in the material
+      const skin = pierMaterial(THREE, { half: 0.7 });
+      const part = (w, h, d, x, z) => new THREE.BoxGeometry(w, h, d).translate(x, 0, z);
+      const list = [part(1.4, 6, 0.12, 0, -0.06), part(0.06, 6, 0.05, -0.67, 0.015), part(0.06, 6, 0.05, 0.67, 0.015)];
+      pier.add(new THREE.Mesh(kit.merge(list), skin));
     }
 
     group.traverse((o) => {
@@ -711,12 +765,12 @@ export default {
     const e = END, w = (out, y) => e.at(e.u, out, y);
     const posKeys = [
       [0, 15, 2.2, 31], [0.18, 12.5, 2.4, 25], [0.28, 9, 3.4, 15], [0.36, ...face(13.5, 8.5, 10)], [0.44, ...face(11, 8.5, 40)],
-      [0.5, clx + 5, 26, clz + 31], [0.6, clx - 2, 22, clz + 28], [0.66, -38, 34, -34], [0.735, 17, 15, -70], [0.82, 14, 13, -73],
+      [0.475, clx - 3, 17, clz + 24], [0.5, clx - 4.6, 10.7, clz + 8.6], [0.6, clx - 3.2, 10.35, clz + 6.4], [0.635, clx - 1.5, 15, clz + 19], [0.66, -38, 34, -34], [0.735, 17, 15, -70], [0.82, 14, 13, -73],
       [0.875, ...w(13, 29)], [0.94, ...w(8, 6)], [1, ...w(1.25, 1.65)],
     ];
     const lookKeys = [
       [0, -24, 29, -90], [0.18, -23, 30, -90], [0.28, -16, 26, -88], [0.36, ...face(13, -0.5, 12)], [0.44, ...face(12, -0.5, 41)],
-      [0.5, clx, 8, clz - 2], [0.6, clx + 1, 8, clz - 3], [0.66, -36, 8, -92], [0.735, plx - 1, 4, plz - 2], [0.82, plx - 1, 4, plz - 2],
+      [0.5, clx + 0.6, 8.5, clz - 3], [0.6, clx + 1.2, 8.5, clz - 3.6], [0.66, -36, 8, -92], [0.735, plx - 1, 4, plz - 2], [0.82, plx - 1, 4, plz - 2],
       [0.875, ...w(0, 26)], [0.94, ...w(0, 3.4)], [1, ...w(0, 1.65)],
     ];
     const posPath = kit.path(posKeys, { start: 14 });
@@ -763,13 +817,14 @@ export default {
       for (const g of far) g.visible = p < 0.955;
       for (const m of firstCast) m.castShadow = p > 0.3 && p < 0.47;
       for (const m of lastCast) m.castShadow = p > 0.66;
-      pier.visible = p < 0.09;
+      pier.visible = p < 0.045;
       if (pier.visible) {
         posPath(p, pier.position);
         lookPath(p, fwd).sub(pier.position).normalize();
         right.crossVectors(fwd, Y).normalize();
         pier.lookAt(v.copy(pier.position).sub(fwd));
-        pier.position.addScaledVector(fwd, 0.85).addScaledVector(right, smooth(0.004, 0.082, p) * 2.9);
+        // sliding from the first moment: half gone at .015, clear of the frame by .035
+        pier.position.addScaledVector(fwd, 0.85).addScaledVector(right, p < 0.015 ? (p / 0.015) * 0.7 : 0.7 + ((p - 0.015) / 0.02) * 0.72);
       }
       F.lamps.uLamps.value = 0.3 + 0.35 * smooth(0.28, 0.36, p) * (1 - smooth(0.45, 0.52, p)) + 0.5 * smooth(0.78, 0.92, p);
     }

@@ -92,6 +92,12 @@ export default {
     const offset = new THREE.Vector3(OX, 0, OZ);
     // limestone that turns into something else as the front passes down the nave
     const stone = (o) => mats.surface(plaster, { free: true, scale: 0.42, bump: 0.8, age: 1, contrast: 0.9, rough: 0.95, tint: 0xe6e2da, joint: [1.05, 0.42, 0.13], offset, progress, start: START, stagger: STAGGER, dur: DUR, ...o });
+    // sets a tint so that the surface's average albedo is exactly the colour asked for
+    const pale = (m, key, hex) => {
+      const c = m.userData.uniforms[key].value.setHex(hex), a = plaster.mean;
+      c.setRGB(c.r / a.r, c.g / a.g, c.b / a.b);
+      return m;
+    };
     const get = async (n, o) => { const m = await mats.make(n, o); m.userData.uniforms && (m.userData.uniforms.uOff.value.copy(offset)); return m; };
     const M = {
       stone: stone({ to: 0xe4e1d8, toContrast: 0.6 }),
@@ -100,10 +106,14 @@ export default {
       vault: stone({ to: 0xdcd9d1, tint: 0xbfb4a4, side: THREE.DoubleSide, age: 0.6, joint: [0.7, 0.3, 0.12] }),
       floor: mats.surface(paving, { offset, progress, start: START, stagger: STAGGER, dur: DUR, scale: 0.42, tint: 0x9a9286, wet: 0.35, age: 0.35, to: 0x9d9c96, toSet: concrete, toScale: 0.3 }),
       old: stone({ bump: 1.5, contrast: 1.1, joint: [1.05, 0.42, 0.24] }),
-      yard: await get('asphalt', { tint: 0x8f8b84, wet: 0.12 }),
+      yard: await get('asphalt', { tint: 0x6e6b66, wet: 0.0, rough: 1 }),
       oldDark: stone({ tint: 0x8d8880 }),
       court: mats.surface(paving, { offset, scale: 0.4, tint: 0x948a7e, wet: 0.7, age: 0.55, contrast: 0.9 }),
-      walk: mats.surface(paving, { offset, scale: 0.34, tint: 0x6f6d69, wet: 0.9, age: 0.25, contrast: 0.8 }),
+      walk: mats.surface(paving, { offset, scale: 0.34, tint: 0x6f6d69, wet: 0, rough: 1, age: 0.25, contrast: 0.8 }),
+      // pale rammed earth: faint level layers, no board joints
+      earth: pale(mats.surface(plaster, { offset, scale: 0.36, contrast: 0.45, age: 0.1, bump: 0.35, joint: [60, 0.23, 0.09], free: true }), 'uTint', 0xd9c7a8),
+      gate: pale(stone({ to: 0xffffff, toContrast: 0.45, toLayers: 0.09 }), 'uTo', 0xd8ccb6),
+      glow: new THREE.MeshStandardMaterial({ color: 0x5a3c24, emissive: 0xffa75a, emissiveIntensity: 0.75, roughness: 0.9 }),
       asphalt: await get('asphalt', { tint: 0xa09a94 }), gravel: await get('gravel'), soil: await get('soil'), concrete: await get('concrete'),
       plaster: await get('plaster'), grey: await get('concrete', { tint: 0x9a9892 }), timber: await get('timber'),
       black: await get('steelblack'), iron: await get('steelblack'), pier: await get('steelblack', { tint: 0xc8c8c8 }),
@@ -112,7 +122,7 @@ export default {
       dark: new THREE.MeshStandardMaterial({ color: 0x0d0b09, roughness: 1 }),
       red: new THREE.MeshStandardMaterial({ color: 0x8e1b10, roughness: 0.5 }),
       lamp: new THREE.MeshStandardMaterial({ color: 0x3a3026, emissive: 0xffc98a, emissiveIntensity: 2.2 }),
-      pool: new THREE.MeshStandardMaterial({ color: 0x17262a, metalness: 0.85, roughness: 0.05, envMapIntensity: 2 }),
+      pool: new THREE.MeshStandardMaterial({ color: 0x0e1a1c, metalness: 0.85, roughness: 0.04, envMapIntensity: 0.9 }),
     };
 
     const group = new THREE.Group(); group.name = 'opening';
@@ -155,13 +165,15 @@ export default {
     const hall = { ...evening, sunColor: [1.0, 0.76, 0.5], hemiSky: [0.8, 0.82, 0.92], hemiInt: 1.3, envInt: 0.4, fogDensity: 0.009, mist: 0.008, shaft: 1.7, glow: 0.12, exposure: 1.14, sunInt: 3.4 };
     const porch = { pos: null };
 
+    // over the court the cloud breaks and a low sun reaches the walls
+    const court = { ...P.teal, sky: 'golden', skyTint: [0.95, 0.99, 1.05], sunAz: 62, sunEl: 17, sunColor: [1.0, 0.66, 0.38], sunInt: 5.4, hemiSky: [0.5, 0.66, 1.0], hemiGround: [0.34, 0.3, 0.22], hemiInt: 1.1, envInt: 0.36, fogColor: [0.72, 0.68, 0.66], fogDensity: 0.0022, mist: 0.003, mono: [1, 1, 1], monoAmt: 0, shadowTint: [0.0, 0.008, 0.028], contrast: 0.38, exposure: 1.06, glow: 0.15 };
     const state = (at) => {
       const p = clock(at);
-      if (p >= 0.885) return P.teal;
+      if (p >= 0.885) return court;
       const inside = smooth((p - 0.2) / 0.07) * (1 - smooth((p - 0.52) / 0.14));
       const a = { ...L.mix(evening, hall, inside) };
       for (const k in a) if (Array.isArray(a[k])) a[k] = a[k].slice();
-      return L.mix(a, P.teal, smooth((p - 0.52) / 0.24));
+      return L.mix(a, court, smooth((p - 0.52) / 0.14));
     };
 
     const ev = (type, o) => ({ type, ...o });
@@ -195,7 +207,6 @@ export default {
         ev('leaves', { chance: 0.5, p: [0, 0.18], from: at(-7, 0.1, 9), to: at(8, 0.6, 6), area: [6, 1, 8], count: 60 }),
         ev('pigeon', { chance: 0.25, p: [0.27, 0.45], from: at(-3.4, 5, -20), to: at(3.4, 4.4, -26), count: 1 }),
         ev('flock', { chance: 0.5, p: [0.66, 0.92], from: at(-30, 15, -50), to: at(30, 19, -60), count: 24 }),
-        ev('drizzle', { chance: 0.2, p: [0.66, 0.96], from: at(0, 6, -70), area: [30, 8, 30] }),
       ],
     };
   },
