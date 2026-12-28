@@ -100,7 +100,7 @@ export default {
       vault: stone({ to: 0xdcd9d1, tint: 0xbfb4a4, side: THREE.DoubleSide, age: 0.6, joint: [0.7, 0.3, 0.12] }),
       floor: mats.surface(paving, { offset, progress, start: START, stagger: STAGGER, dur: DUR, scale: 0.42, tint: 0x9a9286, wet: 0.35, age: 0.35, to: 0x9d9c96, toSet: concrete, toScale: 0.3 }),
       old: stone({ bump: 1.5, contrast: 1.1, joint: [1.05, 0.42, 0.24] }),
-      yard: await get('asphalt', { tint: 0x8f8b84, wet: 0.3 }),
+      yard: await get('asphalt', { tint: 0x8f8b84, wet: 0.12 }),
       oldDark: stone({ tint: 0x8d8880 }),
       court: mats.surface(paving, { offset, scale: 0.4, tint: 0x948a7e, wet: 0.7, age: 0.55, contrast: 0.9 }),
       walk: mats.surface(paving, { offset, scale: 0.34, tint: 0x6f6d69, wet: 0.9, age: 0.25, contrast: 0.8 }),
@@ -180,6 +180,8 @@ export default {
         progress.value = w;
         nave.update(w);
         campus.update(w);
+        // on a tall screen the pier would stand across the lettering, so it comes up only at the end
+        if (ctx.narrow) { const f = smooth((p - 0.935) / 0.025); campus.pier.visible = f > 0; campus.pier.position.y = -8.3 * (1 - f); }
         const z = pose(p)[2];
         const inside = smooth((-z - 1) / 6) * (1 - smooth((p - 0.5) / 0.12));
         bounce.intensity = 14 * inside;

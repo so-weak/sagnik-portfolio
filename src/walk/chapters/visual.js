@@ -138,7 +138,7 @@ export default {
     stations[0].root.add(table);
 
     // ---------- the frames ----------
-    const wall = (k, key, t = 0.5, front = 0.05) => { // the wall around an opening, far wider than the view
+    const wall = (k, key, t = 0.07, front = 0.05) => { // the wall around an opening, far wider than the view
       const { w, h } = stations[k], hw = w / 2, hh = h / 2, z0 = front - t;
       box(k, key, -26, -hw, -18, 18, z0, front);
       box(k, key, hw, 26, -18, 18, z0, front);
@@ -177,8 +177,8 @@ export default {
         put0('glass', new THREE.LatheGeometry(pts, 32), x, -2.35, z);
         if (fill) put0('beer', new THREE.CylinderGeometry(r * 0.87, r * 0.77, tall * fill, 32), x, -2.29 + (tall * fill) / 2, z);
       };
-      tumbler(3.35, 1.35, 0.23, 0.8, 0.68);
-      tumbler(3.85, 1.05, 0.19, 0.62, 0);
+      tumbler(2.35, 1.35, 0.21, 0.72, 0.68);
+      tumbler(2.8, 1.05, 0.17, 0.55, 0);
     }
     // 1. lakeview: a timber cabin window, white joinery, snow lying on the sill
     {
@@ -330,7 +330,7 @@ export default {
 
     const update = (p, t) => {
       setGrade(grade, lookAt(p));
-      table.position.y = -1.4 * (1 - sm(p, 0.025, 0.085)) - 3 * sm(p, 0.145, 0.175);
+      table.position.y = 0.45 - 1.8 * (1 - sm(p, 0.025, 0.085)) - 3 * sm(p, 0.145, 0.175);
       table.visible = p > 0.02 && p < 0.18;
       where(p, tmp, screenAspect());
       const { k, u } = state;

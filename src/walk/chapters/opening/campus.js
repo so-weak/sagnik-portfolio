@@ -48,9 +48,9 @@ export function buildCampus(scene, M, kit, plant) {
   // fallen leaves lie in drifts at the foot of things
   {
     const leaf = new THREE.PlaneGeometry(0.09, 0.055); leaf.rotateX(-Math.PI / 2);
-    const lm = new THREE.InstancedMesh(leaf, new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide }), 1400);
+    const lm = new THREE.InstancedMesh(leaf, new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide }), 1100);
     const d = new THREE.Object3D(), c = new THREE.Color();
-    for (let i = 0; i < 1400; i++) {
+    for (let i = 0; i < 1100; i++) {
       const edge = R() < 0.65, sx = R() < 0.5 ? -1 : 1;
       const x = edge ? sx * (3.2 + Math.pow(R(), 2) * 2.4) + (sx > 0 ? 0.9 : 0) : lerp(-7, 8, R()), z = lerp(0.4, 24, R());
       d.position.set(x, 0.012 + R() * 0.012, z); d.rotation.set((R() - 0.5) * 0.5, R() * 6.28, (R() - 0.5) * 0.5); d.scale.setScalar(0.7 + R() * 0.8); d.updateMatrix();
@@ -145,7 +145,7 @@ export function buildCampus(scene, M, kit, plant) {
 
   // round sign disc on its plinth
   const discG = group(), disc = new THREE.Group(); discG.add(disc);
-  disc.position.set(-5.8, 0, -66); disc.rotation.y = 0.7;
+  disc.position.set(-5.8, 0, -63.6); disc.rotation.y = 0.7;
   {
     const cyl = new THREE.CylinderGeometry(1.7, 1.7, 0.36, 72).toNonIndexed(); cyl.rotateX(Math.PI / 2); cyl.translate(0, 2.1, 0);
     mesh([cyl, box(0.16, 0.7, 0.26, -0.3, 0.35, 0), box(2.8, 0.14, 0.9, -0.15, 0.1, 0)], M.plaster, disc);
@@ -196,7 +196,7 @@ export function buildCampus(scene, M, kit, plant) {
   rise(lamps, 0.52, 0.61, 4.6);
 
   // one black steel pier of the court, which the walk slips behind at the end
-  mesh([box(0.9, 8, 0.9, PIER.x, 4, PIER.z), box(1.06, 0.1, 1.06, PIER.x, 0.05, PIER.z)], M.pier, scene);
+  const pier = mesh([box(0.9, 8, 0.9, PIER.x, 4, PIER.z), box(1.06, 0.1, 1.06, PIER.x, 0.05, PIER.z)], M.pier, scene);
 
   // ---------------------------------------------------------------- birds, route, drawings, wet sheen
   if (kit.birds) {
@@ -225,10 +225,10 @@ export function buildCampus(scene, M, kit, plant) {
   if (kit.reflectFloor) {
     const fore = kit.reflectFloor({ x0: -14, x1: 14, z0: 1.6, z1: 30 }, { roughness: 0.2, strength: 0.6, y: 0.016 });
     const hall = kit.reflectFloor({ x0: -4.8, x1: 4.8, z0: -51.8, z1: -0.4 }, { roughness: 0.42, strength: 0.55, y: FLOOR + 0.004 });
-    const yard = kit.reflectFloor({ x0: -34, x1: 18, z0: -96, z1: -54 }, { roughness: 0.36, strength: 0.34, y: 0.02 });
+    const yard = kit.reflectFloor({ x0: -34, x1: 18, z0: -96, z1: -54 }, { roughness: 0.45, strength: 0.2, y: 0.02 });
     scene.add(fore, hall, yard);
     anim.push((p) => { fore.visible = p < 0.2; hall.visible = p >= 0.2 && p < 0.655; yard.visible = p >= 0.655; });
   }
 
-  return { update(p) { for (const f of anim) f(p); } };
+  return { pier, update(p) { for (const f of anim) f(p); } };
 }

@@ -24,3 +24,4 @@ All from Poly Haven (https://polyhaven.com), licence CC0 1.0. Recompressed to We
 
 Skies (REV3), shared/sky/*.webp (upper half, 4096x1024) and *.hdr (256x128), Poly Haven, CC0:
 golden = kloppenheim_06_puresky, overcast = kloofendal_overcast_puresky, dusk = qwantani_dusk_2_puresky, night = qwantani_moonrise_puresky.
+Authors: overcast by Greg Zaal; the other three by Greg Zaal and Jarod Guest. Pages at https://polyhaven.com/a/{id}.

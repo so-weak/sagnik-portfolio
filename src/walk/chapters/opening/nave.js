@@ -402,16 +402,16 @@ export function buildNave(scene, M, heavy) {
     return [lerp(x, lerp(-9, 16.5, u), f), lerp(y, GY + 2.5, f)];
   };
   const slab = morph((f) => solid(range(41, (i) => gatePt(f, i / 40, false)), range(41, (i) => gatePt(f, i / 40, true)), GZ - lerp(0.6, 6.4, f), GZ));
-  addMorph([slab], M.stone, scene, gateT);
+  addMorph([slab], M.stone, scene, gateT, true);
   const jambs = [];
   for (const e of [-1, 1]) jambs.push(morph((f) => box(lerp(0.5, 0.01, f), lerp(3.6, 0.01, f), lerp(0.6, 0.01, f), e * lerp(3.85, 3.8, f), FLOOR + lerp(1.8, 5.25, f), GZ - 0.3)));
-  addMorph(jambs, M.stone, scene, gateT);
+  addMorph(jambs, M.stone, scene, gateT, true);
   const rolls = [];
   for (const off of [0.0, 0.32, 0.64]) rolls.push(morph((f) => tube(range(49, (k) => {
     const u = k / 48, q = archPoint(Gs, FLOOR + 3.6, 0.76, u, off);
     return [lerp(q[0], lerp(-4, 4, u), f), lerp(q[1], GY + 0.02, f), GZ + 0.04 - off * 0.02];
   }), lerp(0.09, 0.004, f), 8)));
-  addMorph(rolls, M.trim, scene, gateT);
+  addMorph(rolls, M.trim, scene, gateT, true);
   // the great east window: wheel tracery that folds away into the beam
   const rose = [];
   const wheel = (rad, a0, a1, n) => morph((f) => tube(range(n, (i) => {
@@ -423,7 +423,7 @@ export function buildNave(scene, M, heavy) {
     const a = i / 12 * Math.PI * 2, r = j ? 1.7 : 0.55;
     return [Math.cos(a) * r, lerp(FLOOR + 5.3 + Math.sin(a) * r, GY + 0.3, f), GZ - 0.3];
   }), lerp(0.05, 0.003, f), 8)));
-  addMorph(rose, M.trim, scene, gateT);
+  addMorph(rose, M.trim, scene, gateT, true);
 
   // glass in the wheel, gone by the time the tracery folds into the beam
   const petals = [];
@@ -617,9 +617,10 @@ export function buildNave(scene, M, heavy) {
       for (const f of anim) f(p);
       old.visible = p < 0.665;
       // from the forecourt the far bays cannot be seen through the porch
-      for (const m of batch.meshes) m.visible = !(m.userData.far && p < 0.15);
+      // and once the walk has turned back to the gate, the porch end of the hall is behind it
+      for (const m of batch.meshes) m.visible = m.userData.far ? p >= 0.15 : p < 0.86;
       // the wet forecourt cannot show the nave, so it is not drawn into the mirror from outside
-      if (heavy) for (const m of batch.meshes) { const k = heavy.indexOf(m); if (p < 0.2 && k < 0) heavy.push(m); else if (p >= 0.2 && k >= 0) heavy.splice(k, 1); }
+      if (heavy) for (const m of batch.meshes) { const k = heavy.indexOf(m); const out = p < 0.2 || p > 0.86; if (out && k < 0) heavy.push(m); else if (!out && k >= 0) heavy.splice(k, 1); }
     },
   };
 }
