@@ -16,9 +16,9 @@ export function buildCampus(scene, M, kit, plant) {
 
   // ---------------------------------------------------------------- ground
   mesh([box(70, 0.4, 62, 0, -0.2, 32.5), box(62.6, 0.4, 8, -35.9, -0.2, -2.5), box(33.4, 0.4, 8, 21.3, -0.2, -2.5)], M.court, scene);
-  mesh([box(78, 0.4, 170, -21, -0.215, -91.5)], M.asphalt, scene);
+  mesh([box(78, 0.4, 170, -21, -0.215, -91.5)], M.yard, scene);
   // ground seen when looking back; it sits just under whatever the next chapter lays here
-  mesh([box(52, 0.2, 170, 44, -0.16, -91.5)], M.asphalt, scene);
+  mesh([box(52, 0.2, 170, 44, -0.16, -91.5)], M.yard, scene);
   const naveFloor = [box(9.6, 0.4, 51.7, 0, FLOOR - 0.2, -26.15), box(25.8, 0.4, 7.2, 4, FLOOR - 0.22, -47.6)];
   for (let i = 0; i < 5; i++) { const h = Math.max(0.02, FLOOR - 0.15 * (i + 1)); naveFloor.push(box(8, h, 0.36, 0, h / 2, -52 - i * 0.36 - 0.18)); }
   mesh(naveFloor, M.floor, scene);
@@ -43,7 +43,7 @@ export function buildCampus(scene, M, kit, plant) {
     ...scatterRect(70, -11, -2.95, -0.2, 1.2, 1.3), ...scatterRect(70, 2.95, 11, -0.2, 1.2, 1.3),
     ...scatterRect(60, -11, 11, 12.9, 13.5, 1.2),
   ], { shadow: false });
-  plant.scatter(fore, 'shrub_03', [...scatterRect(46, -11, -4.6, -1.6, -0.4, 2.4), ...scatterRect(46, 4.6, 11, -1.6, -0.4, 2.4), ...scatterRect(60, -15, -6.5, 4, 20, 2.6)]);
+  plant.scatter(fore, 'shrub_03', [...scatterRect(32, -11, -4.6, -1.6, -0.4, 2.6), ...scatterRect(32, 4.6, 11, -1.6, -0.4, 2.6), ...scatterRect(44, -15, -6.5, 4, 20, 2.8)]);
   plant.scatter(fore, 'rock_moss_set_01', [[-6.4, 15.5, 0.45], [-9, 8, 0.6], [9.5, 6, 0.4]]);
   // fallen leaves lie in drifts at the foot of things
   {
@@ -65,8 +65,8 @@ export function buildCampus(scene, M, kit, plant) {
     ...scatterRect(150, -16.5, -8.5, -74.5, -67.5, 1.8), ...scatterRect(120, 2.5, 13.5, -94, -86, 2.0),
   ], { shadow: false });
   plant.scatter(camp, 'shrub_03', [
-    ...Array.from({ length: 56 }, (_, i) => [-4.9 - (i % 2) * 0.55 - R() * 0.2, -56 - (i >> 1) * 0.42, 1.9]),
-    ...scatterRect(40, 5.5, 8.3, -68, -58, 2.4), ...scatterRect(60, -16, -9, -74, -68, 2.6),
+    ...Array.from({ length: 40 }, (_, i) => [-4.9 - (i % 2) * 0.55 - R() * 0.2, -56 - (i >> 1) * 0.6, 2.1]),
+    ...scatterRect(28, 5.5, 8.3, -68, -58, 2.6), ...scatterRect(40, -16, -9, -74, -68, 2.8),
     ...scatterRect(34, 4.6, 15.6, -51.9, -51.4, 2.2),
   ]);
   plant.scatter(camp, 'rock_moss_set_01', [[-8.6, -69.5, 0.8], [-9.8, -68.4, 0.5], [6.8, -66.5, 0.45]]);
@@ -79,19 +79,15 @@ export function buildCampus(scene, M, kit, plant) {
     [-40, -70, 3.6], [-41, -96, 3.8], [-18, -115, 3.6], [2, -118, 3.4], [15, -116, 3.6], [-44, -48, 3.8],
   ]);
 
-  // ---------------------------------------------------------------- the city beyond, lost in haze
+  // ---------------------------------------------------------------- the tree belt closing every distance
   {
-    const g = [], dome = [];
-    const block = (x, z, w, h) => { g.push(box(w, h, 3, x, h / 2, z)); if (R() < 0.45) g.push(box(w * 0.3, 1.2, 2, x + (R() - 0.5) * w * 0.5, h + 0.5, z)); if (R() < 0.18) { const s = new THREE.SphereGeometry(w * 0.25, 12, 6, 0, 7, 0, Math.PI / 2).toNonIndexed(); s.translate(x, h, z); dome.push(s); } };
-    for (let x = -62; x < 62; x += 4 + R() * 5) if (Math.abs(x - 1) > 8) block(x, -36 - Math.abs(x) * 0.12 - R() * 6 - (x > -20 && x < 24 ? 0 : -16), 4 + R() * 4, 4 + R() * 9);
-    for (let z = -20; z < 45; z += 4 + R() * 4) for (const e of [-1, 1]) block(e * (44 + R() * 10), z, 3 + R() * 3, 5 + R() * 11);
-    const sil = new THREE.MeshBasicMaterial({ color: 0x3b3036 });
-    const far = mesh([...g, ...dome], sil, scene, false);
-    anim.push((p) => { far.visible = p < 0.6; });
-    const g2 = [];
-    for (let x = -110; x < 14; x += 6 + R() * 7) { const h = 4 + R() * 8; g2.push(box(6 + R() * 6, h, 3, x, h / 2, -150 - R() * 12)); }
-    const south = mesh(g2, sil, scene, false);
-    anim.push((p) => { south.visible = p > 0.6; });
+    const beyond = group(), north = [], around = [];
+    for (let x = -66; x < 66; x += 4 + R() * 3) if (Math.abs(x - 1) > 7) north.push([x, -30 - Math.abs(x) * 0.12 - R() * 10 - (x > -20 && x < 24 ? 0 : -14), 3.2 + R() * 1.6]);
+    for (let x = -100; x < 60; x += 5 + R() * 4) around.push([x, -138 - R() * 14, 3.6 + R() * 1.8]);
+    for (let z = -120; z < 46; z += 6 + R() * 4) around.push([-52 - R() * 10, z, 3.4 + R() * 1.6], [46 + R() * 10, z, 3.4 + R() * 1.6]);
+    const near = new THREE.Group(); beyond.add(near);
+    plant.trees(near, north); plant.trees(beyond, around);
+    anim.push((p) => { near.visible = p < 0.56; });
   }
 
   // ---------------------------------------------------------------- academic block of sheet m18
@@ -149,7 +145,7 @@ export function buildCampus(scene, M, kit, plant) {
 
   // round sign disc on its plinth
   const discG = group(), disc = new THREE.Group(); discG.add(disc);
-  disc.position.set(-5.6, 0, -62.5); disc.rotation.y = 2.75;
+  disc.position.set(-5.8, 0, -66); disc.rotation.y = 0.7;
   {
     const cyl = new THREE.CylinderGeometry(1.7, 1.7, 0.36, 72).toNonIndexed(); cyl.rotateX(Math.PI / 2); cyl.translate(0, 2.1, 0);
     mesh([cyl, box(0.16, 0.7, 0.26, -0.3, 0.35, 0), box(2.8, 0.14, 0.9, -0.15, 0.1, 0)], M.plaster, disc);
@@ -229,7 +225,7 @@ export function buildCampus(scene, M, kit, plant) {
   if (kit.reflectFloor) {
     const fore = kit.reflectFloor({ x0: -14, x1: 14, z0: 1.6, z1: 30 }, { roughness: 0.2, strength: 0.6, y: 0.016 });
     const hall = kit.reflectFloor({ x0: -4.8, x1: 4.8, z0: -51.8, z1: -0.4 }, { roughness: 0.42, strength: 0.55, y: FLOOR + 0.004 });
-    const yard = kit.reflectFloor({ x0: -34, x1: 18, z0: -96, z1: -54 }, { roughness: 0.24, strength: 0.55, y: 0.02 });
+    const yard = kit.reflectFloor({ x0: -34, x1: 18, z0: -96, z1: -54 }, { roughness: 0.36, strength: 0.34, y: 0.02 });
     scene.add(fore, hall, yard);
     anim.push((p) => { fore.visible = p < 0.2; hall.visible = p >= 0.2 && p < 0.655; yard.visible = p >= 0.655; });
   }

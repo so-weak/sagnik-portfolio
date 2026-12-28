@@ -20,9 +20,9 @@ const KEYS = [
   [0.29, 0.0, F, -7.2, 0.0, 0.10],
   [0.38, 0.35, F, -12.8, -0.09, 0.11],
   [0.45, 0.6, F, -19.5, -0.2, 0.10],
-  [0.51, -0.4, F, -29.0, 0.12, 0.10],
-  [0.566, 0.0, F, -40.0, -0.12, 0.09],
-  [0.63, -0.1, 2.3, -52.6, -0.85, 0.09],
+  [0.51, -0.4, F, -24.0, 0.12, 0.10],
+  [0.566, 0.0, F, -31.5, -0.06, 0.10],
+  [0.63, -0.1, 2.35, -48.0, -0.5, 0.09],
   [0.695, 0.8, 2.5, -58.0, -1.45, 0.08],
   [0.76, 1.0, 2.6, -59.6, -1.55, 0.08],
   [0.825, 1.3, 3.6, -69.0, -2.40, 0.05],
@@ -99,7 +99,8 @@ export default {
       steel: stone({ to: 0x131417, toFlat: true, toSet: steel, toRough: 0.55, toMetal: 0.55 }),
       vault: stone({ to: 0xdcd9d1, tint: 0xbfb4a4, side: THREE.DoubleSide, age: 0.6, joint: [0.7, 0.3, 0.12] }),
       floor: mats.surface(paving, { offset, progress, start: START, stagger: STAGGER, dur: DUR, scale: 0.42, tint: 0x9a9286, wet: 0.35, age: 0.35, to: 0x9d9c96, toSet: concrete, toScale: 0.3 }),
-      old: stone({}),
+      old: stone({ bump: 1.5, contrast: 1.1, joint: [1.05, 0.42, 0.24] }),
+      yard: await get('asphalt', { tint: 0x8f8b84, wet: 0.3 }),
       oldDark: stone({ tint: 0x8d8880 }),
       court: mats.surface(paving, { offset, scale: 0.4, tint: 0x948a7e, wet: 0.7, age: 0.55, contrast: 0.9 }),
       walk: mats.surface(paving, { offset, scale: 0.34, tint: 0x6f6d69, wet: 0.9, age: 0.25, contrast: 0.8 }),
@@ -118,7 +119,7 @@ export default {
     const inner = new THREE.Group(); inner.position.set(-OX, 0, -OZ); group.add(inner);
     // lettering is painted into textures, so the face must have arrived first
     if (document.fonts) await Promise.all(['500 148px Jost', '300 31px Jost'].map((f) => document.fonts.load(f).catch(() => {})));
-    const nave = buildNave(inner, M);
+    const nave = buildNave(inner, M, kit.heavy);
     const plant = plantMaker(plants, ctx.life, kit.heavy);
     const campus = buildCampus(inner, M, kit, plant);
     // warm light bouncing round the hall, carried just ahead of the walker
@@ -150,8 +151,8 @@ export default {
 
     const L = ctx.look, P = L.presets;
     // the evening sun stands behind the walker's left shoulder, as the windows and porch were built for it
-    const evening = { ...P.evening, sunAz: -124, sunEl: 31, sunInt: 3.6, hemiInt: 1.0, fogDensity: 0.0045, mist: 0.012, mistH: 1.6 };
-    const hall = { ...evening, hemiSky: [0.8, 0.82, 0.92], hemiInt: 1.3, envInt: 0.4, fogDensity: 0.009, mist: 0.008, shaft: 1.7, glow: 0.12, exposure: 1.14, sunInt: 3.4 };
+    const evening = { ...P.evening, sunAz: -116, sunEl: 23, sunColor: [1.0, 0.7, 0.42], sunInt: 5.6, hemiSky: [0.46, 0.62, 1.0], hemiInt: 0.72, envInt: 0.26, contrast: 0.42, shadowTint: [0.0, 0.008, 0.03], fogDensity: 0.0024, mist: 0.005, mistH: 1.6 };
+    const hall = { ...evening, sunColor: [1.0, 0.76, 0.5], hemiSky: [0.8, 0.82, 0.92], hemiInt: 1.3, envInt: 0.4, fogDensity: 0.009, mist: 0.008, shaft: 1.7, glow: 0.12, exposure: 1.14, sunInt: 3.4 };
     const porch = { pos: null };
 
     const state = (at) => {

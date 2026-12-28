@@ -156,8 +156,8 @@ export const setGrade = (g, s) => {
 };
 // undo, ahead of time, what the lens and grade will do to the picture (map must be loaded with srgb: false)
 export const trueColour = (map, grade) => new THREE.ShaderMaterial({
-  uniforms: { map: { value: map }, ...grade },
-  vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  uniforms: { map: { value: map }, uPop: { value: 1 }, ...grade },
+  vertexShader: 'attribute vec3 aFlat; uniform float uPop; varying vec2 v; void main(){ v=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(mix(aFlat,position,uPop),1.); }',
   fragmentShader: `uniform sampler2D map; uniform float uExp,uMonoAmt,uCon; uniform vec3 uMono,uTint; varying vec2 v;
     void main(){
       vec3 y=pow(min(texture2D(map,v).rgb, vec3(.965)), vec3(2.2));
@@ -177,6 +177,7 @@ export function picturePlane(w, h, crop, { depth, eye = 8, seg = 1, u0 = 0, u1 =
   g.translate(w * ((u0 + u1) / 2 - 0.5), 0, 0);
   const uv = g.attributes.uv, p = g.attributes.position;
   const [x0, y0, x1, y1] = crop;
+  if (depth) g.setAttribute('aFlat', p.clone()); // where it lies before the depth is let in
   for (let i = 0; i < uv.count; i++) {
     const u = u0 + uv.getX(i) * (u1 - u0), v = uv.getY(i);
     uv.setXY(i, (x0 + (x1 - x0) * u) / 1600, 1 - (y0 + (y1 - y0) * (1 - v)) / 900);

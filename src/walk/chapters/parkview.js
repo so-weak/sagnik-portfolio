@@ -698,6 +698,9 @@ export default {
       if (o.isInstancedMesh) o.receiveShadow = true;
     });
     await F.ready();
+    // small things nobody can see from across the road, and the far half once brick fills the frame
+    const small = [], far = [context, hg];
+    group.traverse((o) => { if (o.isInstancedMesh && [acGeo, grilleGeo, clothGeo, potGeo].includes(o.geometry)) small.push(o); else if (o.isInstancedMesh && o.geometry === bushGeo && o.material === potLeaf) small.push(o); });
     const casters = (g) => { const l = []; g.traverse((o) => { if (o.isInstancedMesh && o.castShadow) l.push(o); }); return l; };
     const firstCast = casters(firstG), lastCast = casters(sideG);
 
@@ -756,6 +759,8 @@ export default {
 
     /* ---------- everything is a function of p ---------- */
     function update(p) {
+      for (const m of small) m.visible = p > 0.26 && p < 0.955;
+      for (const g of far) g.visible = p < 0.955;
       for (const m of firstCast) m.castShadow = p > 0.3 && p < 0.47;
       for (const m of lastCast) m.castShadow = p > 0.66;
       pier.visible = p < 0.09;

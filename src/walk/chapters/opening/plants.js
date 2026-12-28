@@ -41,8 +41,8 @@ export function plantMaker(P, life, heavy) {
   function scatter(parent, name, spots, { shadow = true, squash = 1 } = {}) {
     // the densest grass clumps cost too much for what they add
     // grass mostly from the lightest clump; half the spots, each a little larger
-    const G = P[name].geos, geos = name === 'grass_medium_01' ? [G[0], G[0], G[1]] : G;
-    const thin = !name.startsWith('rock');
+    const grass = name === 'grass_medium_01', geos = grass ? [P[name].geos[0]] : P[name].geos;
+    const thin = !grass && !name.startsWith('rock');
     geos.forEach((geo, v) => {
       const mine = (thin ? spots.filter((_, i) => i % 2 === 0) : spots).filter((_, i) => i % geos.length === v);
       if (!mine.length) return;

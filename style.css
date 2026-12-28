@@ -158,7 +158,8 @@ figcaption b{display:block;font-weight:500}
 /* ---------- technical, visual ---------- */
 .b-tech .drawing img{max-height:40vh;background:#fff}
 .b-tech .drawing figcaption b,.cap h3{font-family:var(--display);font-weight:300;font-size:36px;line-height:1.1;margin-bottom:6px}
-.cap figcaption{margin:0;font-size:16px}
+.cap figcaption{margin:0;font-size:18px}
+html.webgl .b-viz .col{text-shadow:0 0 26px rgba(8,7,9,.85),0 0 8px rgba(8,7,9,.7),0 0 2px rgba(8,7,9,.6)}
 .cap h3{font-size:clamp(44px,min(4vw,7vh),68px)}
 .cap h3 a{text-decoration:none}
 .cap h3 a:hover{text-decoration:underline}
@@ -263,6 +264,7 @@ html.webgl .board::before{width:135%;height:190%}
   #h-about,#h-contact{font-size:clamp(38px,10.4vw,64px)}
   .b-index .col{width:100%}
   .row{grid-template-columns:1.8em 1fr;gap:0 10px;padding:4px 0}
+  .row::before{inset:-4px -18px}
   .row h3{font-size:clamp(30px,8.6vw,48px);text-wrap:balance}
   .code{grid-column:2;font-size:18px;line-height:1.1}
   .sheet,.many .sheet{width:min(78vw,420px)}

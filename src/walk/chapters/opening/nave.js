@@ -19,7 +19,7 @@ export function ground(z) {
   return 0;
 }
 
-export function buildNave(scene, M, gateMats) {
+export function buildNave(scene, M, heavy) {
   const morphs = []; // [mesh, t(p)]
   const anim = [];   // fn(p)
   const addMorph = (list, mat, parent, t, far = false) => { const m = mesh(list, mat, parent); morphs.push([m, t, far]); return m; };
@@ -492,12 +492,13 @@ export function buildNave(scene, M, gateMats) {
   });
   const signMat = new THREE.MeshStandardMaterial({ map: sign, transparent: true, roughness: 0.6, envMapIntensity: 0.3 });
   const castMat = new THREE.MeshBasicMaterial({ map: sign, color: 0x000000, transparent: true, depthWrite: false });
-  // the wall face runs x -9..16.5 and is 2.5 m high; the rear word keeps 3.25 m at each end
-  for (const [z, ry, x, w] of [[GZ, 0, 0, 7.8], [GZ - 6.4, Math.PI, 3.75, 19]]) {
-    const geo = new THREE.PlaneGeometry(w, w * TH / TW), face = ry ? -1 : 1;
+  // Only the campus face can be seen (the nave ceiling hides the other), so the word is there alone,
+  // centred on the wall (x -9..16.5, 2.5 m high) with 2.75 m clear at each end
+  {
+    const w = 20, z = GZ - 6.4, geo = new THREE.PlaneGeometry(w, w * TH / TW);
     const s = new THREE.Mesh(geo, signMat), sh = new THREE.Mesh(geo, castMat);
-    s.position.set(x, GY + 1.25, z + face * 0.06); sh.position.set(x + 0.04, GY + 1.25 - (ry ? 0.07 : 0.035), z + face * 0.012);
-    s.rotation.y = sh.rotation.y = ry; sh.renderOrder = 1; s.renderOrder = 2;
+    s.position.set(3.75, GY + 1.25, z - 0.06); sh.position.set(3.71, GY + 1.18, z - 0.012);
+    s.rotation.y = sh.rotation.y = Math.PI; sh.renderOrder = 1; s.renderOrder = 2;
     gate.add(sh, s);
     anim.push((p) => { s.visible = sh.visible = gateT(p) > 0.9 && p > 0.585; const o = smooth((p - 0.585) / 0.04); signMat.opacity = o; castMat.opacity = 0.45 * o; });
   }
@@ -617,6 +618,8 @@ export function buildNave(scene, M, gateMats) {
       old.visible = p < 0.665;
       // from the forecourt the far bays cannot be seen through the porch
       for (const m of batch.meshes) m.visible = !(m.userData.far && p < 0.15);
+      // the wet forecourt cannot show the nave, so it is not drawn into the mirror from outside
+      if (heavy) for (const m of batch.meshes) { const k = heavy.indexOf(m); if (p < 0.2 && k < 0) heavy.push(m); else if (p >= 0.2 && k >= 0) heavy.splice(k, 1); }
     },
   };
 }

@@ -83,6 +83,7 @@ function initLightbox() {
     img.src = item.src;
     img.alt = item.cap ? item.cap.textContent.trim() : item.alt;
     capEl.innerHTML = item.cap ? item.cap.innerHTML : '';
+    for (const link of $$('a', capEl)) link.replaceWith(link.textContent); // a title link would be a dead end here
     count.textContent = `${i + 1} / ${list.length}`;
     prev.hidden = next.hidden = list.length < 2;
   };

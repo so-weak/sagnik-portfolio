@@ -395,7 +395,9 @@ export async function startEngine({ canvas, keys, loaders, createLook, createMat
       tl.at(cur, here);
       // the next chapter at once; the one after when the visitor pauses, so building never interrupts a walk
       if (moving) restSince = performance.now();
-      ensure(slotOf(here.key).i + (performance.now() - restSince > 500 ? 2 : 1));
+      // a longer rest on a desktop: finish the whole walk, so nothing is built under a moving visitor
+      const rest = performance.now() - restSince;
+      ensure(rest > 2000 && quality === 'high' ? slots.length - 1 : slotOf(here.key).i + (rest > 500 ? 2 : 1));
       const scrolled = scrollY !== lastScroll;
       lastScroll = scrollY;
       if (reduce.matches && !dirty && !moving && !scrolled) return;

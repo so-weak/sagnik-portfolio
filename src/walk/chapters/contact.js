@@ -2,7 +2,7 @@
 // Porch proportions follow the opening (src/walk/chapters/opening), at 1.3 times so the door fits.
 // It begins in the ember dark that the face opened on; the dark clears from the door.
 import * as THREE from 'three';
-import { lerp, range, archPoint, archY, solid, tube, box, merged } from '../../preview/geo.js';
+import { lerp, range, archPoint, archY, solid, tube, box, merged } from '../geo.js';
 import { NOISE } from '../materials.js';
 
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

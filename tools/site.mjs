@@ -29,12 +29,13 @@ if (!existsSync(path.join(ROOT, 'src/walk/.look3-ready'))) errors.push('src/walk
 
 // ---- import paths in the source must match the file names exactly (Linux build)
 const sources = walk('src');
-for (const file of sources.filter((f) => f.endsWith('.js'))) {
+const ignored = (f) => spawnSync('git', ['check-ignore', '-q', f], { cwd: ROOT }).status === 0;
+for (const file of sources.filter((f) => f.endsWith('.js') && !ignored(f))) {
   for (const [, spec] of read(file).matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)['"](\.{1,2}\/[^'"]+)['"]/g)) {
     const target = path.posix.join(path.posix.dirname(file), spec);
     if (!sources.includes(target)) errors.push(`${file}: import '${spec}' does not match a file name`);
     // a file git ignores builds here but is not in a fresh checkout
-    else if (spawnSync('git', ['check-ignore', '-q', target], { cwd: ROOT }).status === 0) errors.push(`${file}: import '${spec}' is ignored by git (.gitignore)`);
+    else if (ignored(target)) errors.push(`${file}: import '${spec}' is ignored by git (.gitignore)`);
   }
 }
 

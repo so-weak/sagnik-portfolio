@@ -86,6 +86,7 @@ export default {
     sizes.push([W, (W * 629) / 1111]);
     const mats3 = new Map();
     const tc = (tex) => { if (!mats3.has(tex)) mats3.set(tex, trueColour(tex, grade)); return mats3.get(tex); };
+    const deep = []; // the material of each main picture, to let its depth in as it comes to rest
 
     // ---------- stations: each has a left and a right half that part ----------
     const stations = sizes.map(([w, h], k) => {
@@ -117,8 +118,9 @@ export default {
       // the picture itself, in two halves
       if (k < 6) {
         const [n, crop] = MAIN[k];
+        deep[k] = trueColour(sheets[n], grade);
         for (const side of [0, 1]) {
-          const pic = new THREE.Mesh(picturePlane(w, h, crop, { depth: DEPTH[k], eye: fit(w, h, screenAspect()) * 0.97, seg: 90, u0: side * 0.5, u1: side * 0.5 + 0.5 }), tc(sheets[n]));
+          const pic = new THREE.Mesh(picturePlane(w, h, crop, { depth: DEPTH[k], eye: fit(w, h, screenAspect()) * 0.97, seg: 90, u0: side * 0.5, u1: side * 0.5 + 0.5 }), deep[k]);
           pic.frustumCulled = false;
           st.halves[side].add(pic);
         }
@@ -189,18 +191,17 @@ export default {
     // 2. cabin in the snow: a porch of logs
     {
       const hw = stations[2].w / 2, hh = stations[2].h / 2;
-      wall(2, 'cabin');
+      wall(2, 'boards');
       const log = (len, r) => { const g = new THREE.CylinderGeometry(r * 0.94, r, len, 14); return g; };
       for (const s of [-1, 1]) {
-        solid(2, 'slats', log(h2(hh) + 1.4, 0.34), s * (hw + 0.3), 0, 0.5);
-        solid(2, 'slats', log(3.4, 0.17), s * (hw - 0.65), hh - 0.6, 0.55, s * 0.82);
+        solid(2, 'plank', log(hh * 2 + 1.4, 0.34), s * (hw + 0.3), 0, 0.5);
+        solid(2, 'plank', log(3.4, 0.17), s * (hw - 0.65), hh - 0.6, 0.55, s * 0.82);
       }
-      for (const [y, z, r] of [[hh + 0.3, 0.55, 0.34], [hh + 0.95, 0.3, 0.3]]) for (const s of [-1, 1]) solid(2, 'slats', log(9, r), s * 4.5, y, z, Math.PI / 2);
+      for (const [y, z, r] of [[hh + 0.3, 0.55, 0.34], [hh + 0.95, 0.3, 0.3]]) for (const s of [-1, 1]) solid(2, 'plank', log(9, r), s * 4.5, y, z, Math.PI / 2);
       for (let x = -9; x < 9; x += 0.5) solid(2, 'snow', new THREE.SphereGeometry(0.3 + R() * 0.2, 12, 8).scale(1.6, 0.36, 1.2), x, hh + 1.22, 0.3);
       for (let x = -9; x < 9; x += 0.55) solid(2, 'snow', new THREE.SphereGeometry(0.35 + R() * 0.35, 12, 8).scale(1.5, 0.4, 1.3), x, -hh - 0.35 - R() * 0.12, 0.5 + R() * 0.7);
       box(2, 'snow', -20, 20, -hh - 1.2, -hh - 0.42, 0, 2.4);
     }
-    function h2(hh) { return hh * 2; }
     // 3. Amity: the corridor itself, dark slats, stone floor, ceiling grid and light fittings
     {
       const hw = stations[3].w / 2, hh = stations[3].h / 2;
@@ -213,7 +214,7 @@ export default {
     }
     // 4. the brass jali: the render behind a screen that slides open
     {
-      wall(4, 'brass'); reveal(4, 'brass', 0.45, 0.2);
+      wall(4, 'slats'); reveal(4, 'brass', 0.45, 0.3); boards(4, 'slats', 0.3, 0.1);
     }
     // 5. Anthena: the red portal between white rendered wings
     {
@@ -250,7 +251,7 @@ export default {
         g.beginPath(); g.arc(i * d, j * d, d * 0.27, 0, 7); g.stroke();
       }
     }, { srgb: false, repeat: true });
-    lattice.repeat.set(2.2, 2.4);
+    lattice.repeat.set(1.3, 1.45);
     const screenMat = M.brass.clone();
     screenMat.onBeforeCompile = M.brass.onBeforeCompile;
     screenMat.customProgramCacheKey = M.brass.customProgramCacheKey;
@@ -340,6 +341,7 @@ export default {
         st.halves[1].position.x = open * 11;
         if (st.halo) st.halo.visible = !(i === k && u > 0.04);
       });
+      for (let i = 0; i < 6; i++) deep[i].uniforms.uPop.value = i === k ? 1 - sm(u, 0, 0.2) : sm(u, 0.75, 1);
       // the screen slides open as the camera comes to it
       const slide = k >= 4 ? 1 : k === 3 ? sm(u, 0.55, 0.98) : 0;
       screens[0].position.x = -W / 4 - slide * W * 0.56 - (k === 4 ? sm(u, 0.04, 0.5) * 11 : 0);
