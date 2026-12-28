@@ -438,6 +438,7 @@ export default {
     const eve = structuredClone(world.look(1));
     const size = new THREE.Vector2();
 
+    const aloft = (p) => sm(0.07, 0.17, p) * (1 - sm(0.37, 0.48, p));
     const aim = (p, out, narrow) => {
       out.pos.set(hermite(p, 1), hermite(p, 2), hermite(p, 3));
       out.fov = narrow ? 62 : 46;
@@ -449,7 +450,11 @@ export default {
       if (!narrow) yaw += Math.atan(0.36 * Math.tan(out.fov * Math.PI / 360) * size.x / Math.max(1, size.y)) * (1 - open);
       yaw *= turn;
       const ty = (out.pos.y - 0.14 * dist) * (1 - turn) + (FACE.y - (narrow ? 3.4 : 1.35) * (1 - open)) * turn;
-      out.look.set(out.pos.x - Math.sin(yaw) * dist, ty, out.pos.z - Math.cos(yaw) * dist);
+      // on a phone the first words take the lower two thirds: tilt down so the steel and the
+      // forming head ride above them, then ease back to the framing of the later stops
+      const lift = narrow ? aloft(p) : 0;
+      const high = out.pos.y + dist * Math.tan(Math.atan((FACE.y - out.pos.y) / dist) - Math.atan(0.73 * Math.tan(out.fov * Math.PI / 360)));
+      out.look.set(out.pos.x - Math.sin(yaw) * dist, ty + (high - ty) * lift, out.pos.z - Math.cos(yaw) * dist);
       out.pos.applyMatrix4(STAGE); out.look.applyMatrix4(STAGE);
       return out;
     };
@@ -655,6 +660,8 @@ export default {
         water.visible = p > 0.05;
         water.position.y = -5.8 + (WY + 5.8) * rise;
         water.material.opacity = 0.86 - 0.3 * sm(0.4, 0.55, p);
+        // and there the water keeps the head's reflection from coming up through the words
+        if (ctx.narrow) water.material.opacity += (0.95 - water.material.opacity) * aloft(p);
         mirror.visible = mirror.visible && p > 0.3;
         farM.visible = p > 0.3;
         far.visible = p > 0.1;
