@@ -249,7 +249,7 @@ export function jaliMaterial(renderer, turn = 0) {
   };
   const map = canvasTex(512, 512, blotches('#a58a5c', ['92,70,40', '196,172,120', '80,82,60', '120,96,62'], 700), { repeat: true });
   const rough = canvasTex(512, 512, blotches('#bcbcbc', ['255,255,255', '90,90,90'], 600), { srgb: false, repeat: true });
-  const m = new THREE.MeshStandardMaterial({ map, roughnessMap: rough, roughness: 0.42, metalness: 0.95, emissive: 0x0d0802, envMap: courtEnv(renderer), envMapIntensity: 1.25 });
+  const m = new THREE.MeshStandardMaterial({ map, roughnessMap: rough, roughness: 0.42, metalness: 0.95, emissive: 0x0d0802, envMap: courtEnv(renderer), envMapIntensity: 1.25, shadowSide: THREE.DoubleSide });
   m.envMapRotation.y = turn;
   m.userData.mask = canvasTex(512, 512, (g, s) => {
     g.fillStyle = '#000'; g.fillRect(0, 0, s, s);
@@ -274,6 +274,7 @@ export function jaliPanel(mat, x0, x1, y0, y1) {
     if (t1 - t0 < 1e-3) return;
     const len = Math.hypot(bx - ax, by - ay) * (t1 - t0), tm = (t0 + t1) / 2;
     const g = new THREE.BoxGeometry(len + w * 0.6, w, 0.03 + w * 0.62); // wider bars stand prouder
+    g.setIndex([...g.index.array].slice(12, 30)); // the two long sides and the face: the rest is never seen
     g.rotateZ(Math.atan2(by - ay, bx - ax));
     g.translate(ax + (bx - ax) * tm, ay + (by - ay) * tm, -0.04);
     parts.push(g);
@@ -317,4 +318,4 @@ export function jaliScreen(mat) {
   return { group, leaves, glow };
 }
 // the light on the screen; az is where the sun stands in the chapter's own directions
-export const jaliState = (P, az) => ({ ...P.evening, sunAz: az, sunEl: 27, sunColor: [1.0, 0.62, 0.3], sunInt: 7.2, hemiSky: [0.4, 0.5, 0.82], hemiGround: [0.5, 0.33, 0.18], hemiInt: 0.55, envInt: 0.22, fogColor: [0.86, 0.66, 0.44], fogDensity: 0.0032, mist: 0.001, floorY: 0, glow: 0.3, shaft: 0.3, bloom: 0.16, bloomTh: 1.5, contrast: 0.4, monoAmt: 0.0, mono: [1.08, 0.98, 0.86], shadowTint: [0.004, 0.008, 0.026], exposure: 0.94, vignette: 0.26, grain: 0.022 });
+export const jaliState = (P, az) => ({ ...P.evening, sunAz: az, sunEl: 27, sunColor: [1.0, 0.72, 0.44], sunInt: 6.6, hemiSky: [0.52, 0.62, 0.9], hemiGround: [0.55, 0.42, 0.28], hemiInt: 0.8, envInt: 0.28, fogColor: [0.86, 0.66, 0.44], fogDensity: 0.0032, mist: 0.001, floorY: 0, glow: 0.3, shaft: 0.3, bloom: 0.16, bloomTh: 1.5, contrast: 0.34, monoAmt: 0.06, mono: [1.06, 0.99, 0.9], shadowTint: [0.004, 0.008, 0.026], exposure: 1.0, vignette: 0.26, grain: 0.022 });

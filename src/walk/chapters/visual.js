@@ -55,8 +55,8 @@ export default {
       g.fillStyle = '#4a3422'; g.fillRect(0, 0, s, s);
       const rows = 10, t = s / rows;
       for (let j = 0; j < rows; j++) for (let x = -R() * t; x < s;) {
-        const w = t * (0.8 + R() * 1.1), v = 112 + R() * 52;
-        g.fillStyle = `rgb(${v + 24},${v},${v - 30})`;
+        const w = t * (0.8 + R() * 1.1), v = 134 + R() * 50;
+        g.fillStyle = `rgb(${v + 9},${v},${v - 13})`;
         g.fillRect(x + 2.5, j * t + 2.5, w - 5, t - 5);
         if (x < 0) g.fillRect(x + s + 2.5, j * t + 2.5, w - 5, t - 5);
         x += w;
@@ -91,7 +91,7 @@ export default {
       timber: std(0x8a5c34, { roughness: 0.6, emissive: 0x1a0d04 }),
       warm: new THREE.MeshBasicMaterial({ color: 0xffd08a }),
       room: std(0x8a5a30, { roughness: 0.7, emissive: 0x4a2a0c }),
-      glass: std(0xd8c4a0, { metalness: 1, roughness: 0.03, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, envMap: env, envMapIntensity: 2.2 }),
+      glass: std(0xb9bcb8, { metalness: 1, roughness: 0.03, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, envMap: env, envMapIntensity: 2.2 }),
       weave: std(0xc9bda6, { map: weave, roughness: 0.82, side: THREE.DoubleSide }),
       pot: std(0x8d5a41, { roughness: 0.9 }),
       bark: std(0x5a4532, { roughness: 0.95 }),
@@ -116,10 +116,12 @@ export default {
     group.add(floor);
 
     // the long screen on the left, real shadows fall from it
-    const wall = jaliPanel(jali, 0, 0.1 - DOOR, -3, 3);
-    wall.rotation.y = Math.PI / 2;
-    wall.position.set(-7, 3, 0);
-    group.add(wall);
+    for (let z = 0; z > DOOR; z -= 9.6) { // in lengths, so what is out of view is not drawn
+      const wall = jaliPanel(jali, z === 0 ? 0 : -z, Math.min(-z + 9.6, -DOOR), -3, 3);
+      wall.rotation.y = Math.PI / 2;
+      wall.position.set(-7, 3, 0);
+      group.add(wall);
+    }
     for (let z = 0; z >= DOOR; z -= 4.8) box('brass', -7.12, -6.9, 0, 6.1, z - 0.07, z + 0.07);
     for (const y of [0.1, 3, 6]) box('brass', -7.1, -6.92, y - 0.07, y + 0.07, DOOR, 0);
 
@@ -129,6 +131,7 @@ export default {
       for (const [x0, x1, y0, y1] of [[-7, -hw, 0, 6], [hw, GX, 0, 6], [-hw, hw, top, 6]]) {
         const p = jaliPanel(jali, x0, x1, y0 - JALI.y, y1 - JALI.y);
         p.position.set(0, JALI.y, z);
+        p.children[0].castShadow = false;
         group.add(p);
       }
       for (const x of [-hw, hw]) box('brass', x - 0.09, x + 0.09, 0, 6.1, z - 0.12, z + 0.04);
@@ -144,7 +147,7 @@ export default {
 
     // the glass front on the right, and the lit rooms behind it
     box('timber', GX + 3.4, GX + 3.5, 0, 4.2, DOOR, 0);
-    box('plaster', GX, GX + 3.5, 4.2, 4.9, DOOR, 0);
+    box('dark', GX, GX + 3.5, 4.2, 4.55, DOOR, 0);
     box('timber', GX, GX + 3.5, -0.1, 0.03, DOOR, 0);
     for (let z = -1.5; z > DOOR; z -= 2.6) {
       box('dark', GX - 0.07, GX + 0.07, 0, 4.2, z - 0.04, z + 0.04);
@@ -162,10 +165,11 @@ export default {
     for (const z0 of [-7, -22, -37, -51]) {
       for (let k = 0; k < 9; k++) box('timber', -7, -1.2, 5.3, 5.42, z0 - k * 0.55 - 0.09, z0 - k * 0.55 + 0.09);
       for (const x of [-6.9, -1.3]) box('dark', x - 0.06, x + 0.06, 5.14, 5.3, z0 - 4.6, z0 + 0.3);
-      box('dark', -1.36, -1.24, 0, 5.3, z0 - 4.56, z0 - 4.44);
+      for (const z of [z0, z0 - 4.4]) box('dark', -6.9, -1.3, 5.14, 5.28, z - 0.05, z + 0.05);
     }
 
     // ---------- the pictures and what carries each ----------
+    let mirror = null; // drawn only when the water is near: it costs a second pass
     const sun = { uSun: { value: V(-1, 0.6, 0) }, uJali: { value: jali.userData.mask }, uLight: { value: 1 } };
     const lit = (map) => {
       const m = trueColour(map, grade);
@@ -206,7 +210,7 @@ export default {
           rod('brass', P(s * (hx + 0.14), -at.y, 0), P(s * (hx + 0.14), 4.4 - at.y, 0), 0.04);
         }
       } else if (k === 2) { // behind a sheet of glass in steel shoes
-        const gl = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.9, at.y + hy + 0.4), M.glass);
+        const gl = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.9, at.y + hy + 0.4), std(0xdfe8ea, { metalness: 0.6, roughness: 0.08, transparent: true, opacity: 0.07, depthWrite: false, envMap: env, envMapIntensity: 0.5 }));
         gl.position.set(0, (hy + 0.4 - at.y) / 2, 0.55);
         g.add(gl);
         for (const s of [-1, 1]) { rod('dark', P(s * (hx + 0.45), -at.y, 0.55), P(s * (hx + 0.45), hy + 0.4, 0.55), 0.025); rod('dark', P(s * hx * 0.6, -hy, 0), P(s * hx * 0.6, -at.y, 0), 0.05); }
@@ -244,7 +248,7 @@ export default {
         life?.ripples(M.water, { amount: 0.4 });
         const c = Math.cos(yaw), s = Math.sin(yaw), corner = (x, z) => [at.x + x * c + z * s, at.z + 0.4 - x * s + z * c];
         const a = w / 2 + 1.1, ring = [corner(-a, -1.7), corner(a, -1.7), corner(a, 1.7), corner(-a, 1.7)];
-        const mirror = kit.reflectFloor(ring, { roughness: 0.06, strength: 1, y: 0.022 });
+        mirror = kit.reflectFloor(ring, { roughness: 0.06, strength: 1, y: 0.022 });
         group.add(mirror);
         ring.forEach(([x, z], i) => { const [x2, z2] = ring[(i + 1) % 4]; rod('plaster', V(x, 0.05, z), V(x2, 0.05, z2), 0.07); });
       }
@@ -256,7 +260,7 @@ export default {
       const shell = new THREE.CylinderGeometry(0.42, 0.34, 0.42, 20, 3, true, Math.PI * 0.3, Math.PI * 1.4);
       shell.translate(0, 0.68, 0); g.push(shell);
       const rim = new THREE.TorusGeometry(0.42, 0.035, 6, 24, Math.PI * 1.4);
-      rim.rotateX(Math.PI / 2); rim.rotateY(Math.PI * 0.2); rim.translate(0, 0.89, 0); g.push(rim);
+      rim.rotateX(Math.PI / 2); rim.rotateY(Math.PI * 1.2); rim.translate(0, 0.89, 0); g.push(rim);
       const seat = new THREE.CylinderGeometry(0.36, 0.34, 0.1, 20); seat.translate(0, 0.47, 0); g.push(seat);
       for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const l = new THREE.CylinderGeometry(0.028, 0.022, 0.46, 6); l.translate(x * 0.23, 0.23, z * 0.23); g.push(l); }
       return mergeGeometries(g.map((x) => x.toNonIndexed()));
@@ -289,7 +293,7 @@ export default {
         g.restore();
       }
     });
-    const green = std(0xd8e0a0, { map: spray, alphaTest: 0.4, emissive: 0x141c04, side: THREE.DoubleSide, roughness: 0.6 });
+    const green = std(0xd8e0a0, { map: spray, alphaTest: 0.4, emissive: 0x2c3a0c, side: THREE.DoubleSide, roughness: 0.6 });
     const clump = (n, rx, ry, size) => {
       const list = [], v = V(0, 0, 0);
       for (let i = 0; i < n; i++) {
@@ -328,8 +332,8 @@ export default {
     // tall grasses: arching blades that catch the light
     const clumpGeo = (() => {
       const list = [];
-      for (let i = 0; i < 46; i++) {
-        const g = new THREE.PlaneGeometry(0.022, 1, 1, 4);
+      for (let i = 0; i < 32; i++) {
+        const g = new THREE.PlaneGeometry(0.026, 1, 1, 3);
         const lean = 0.15 + R() * 0.55, h = 0.65 + R() * 0.6, a = R() * 6.28;
         const p = g.attributes.position;
         for (let j = 0; j < p.count; j++) {
@@ -443,7 +447,7 @@ export default {
     places.forEach((pl, k) => {
       const eye = narrowPos(BEATS[k], V(0, 0, 0));
       const spot = (ahead, side) => eye.clone().addScaledVector(pl.fwd, ahead).addScaledVector(pl.right, side);
-      const c = spot(2.5, 0.42), g = spot(2.3, -0.62), face = -pl.fwd.x * 1.4 + 2.4;
+      const c = spot(2.5, 0.42), g = spot(2.3, -0.62), face = Math.atan2(pl.fwd.x, pl.fwd.z) + 0.5; // its back to us
       const seat = new THREE.Mesh(chair, M.weave);
       seat.position.set(c.x, 0, c.z); seat.rotation.y = face; seat.scale.setScalar(1.15);
       const cushion = new THREE.Mesh(new THREE.SphereGeometry(0.36, 18, 10).scale(1, 0.28, 1), M.cushion);
@@ -511,6 +515,7 @@ export default {
       }
       view.uniforms.uSoft.value = 2.5 * (1 - sm(p, 0.95, 0.985));
       beyond.visible = p > 0.926;
+      mirror.visible = p > 0.6 && p < 0.93;
       near.visible = screenAspect() < 0.85 && p > 0.05 && p < 0.93;
       beyond.scale.setScalar(1 + 0.35 * (1 - sm(p, 0.965, 0.988))); // no edge of it shows on the way through
       birds.visible = p < 0.95;
