@@ -7,6 +7,31 @@ export const CUT = -11; // parts lie beyond this x, ahead of the eye at the seam
 export const STAGE = new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(CUT, 5.4, -18.9);
 const LOOSE = { deck: 1, rail: 0.35, tread: 0.3, beam: 0 };
 
+function poseRigs(rigs, i, m) {
+  const e = m && m.elements;
+  for (const rig of rigs) for (const R of rig.ranges) {
+    if (R.i !== i) continue;
+    const pos = rig.geo.attributes.position.array, nor = rig.geo.attributes.normal.array;
+    for (let k = R.start * 3, end = (R.start + R.count) * 3; k < end; k += 3) {
+      if (!e) { pos[k] = 0; pos[k + 1] = -999; pos[k + 2] = 0; continue; }
+      const x = rig.pos[k], y = rig.pos[k + 1], z = rig.pos[k + 2], a = rig.nor[k], b = rig.nor[k + 1], c = rig.nor[k + 2];
+      pos[k] = e[0] * x + e[4] * y + e[8] * z + e[12];
+      pos[k + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+      pos[k + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+      nor[k] = e[0] * a + e[4] * b + e[8] * c;
+      nor[k + 1] = e[1] * a + e[5] * b + e[9] * c;
+      nor[k + 2] = e[2] * a + e[6] * b + e[10] * c;
+    }
+    rig.dirty = true;
+  }
+}
+function commitRigs(rigs) {
+  for (const rig of rigs) if (rig.dirty) {
+    rig.geo.attributes.position.needsUpdate = rig.geo.attributes.normal.needsUpdate = true;
+    rig.dirty = false;
+  }
+}
+
 export function makeBridge() {
   const parts = [], rigs = [];
   let cur = null, seed = 31;
@@ -64,7 +89,7 @@ export function makeBridge() {
         const mesh = new THREE.Mesh(out, matFor(key));
         mesh.frustumCulled = false;
         add(key, mesh);
-        rigs.push({ geo: out, ranges, pos: out.attributes.position.array.slice(), nor: out.attributes.normal.array.slice(), dirty: false });
+        rigs.push({ geo: out, mesh, ranges, pos: out.attributes.position.array.slice(), nor: out.attributes.normal.array.slice(), dirty: false });
       }
     },
     // the loosened state at the end of twin: a little up, a little askew
@@ -76,29 +101,20 @@ export function makeBridge() {
       return out.compose(to, q, new THREE.Vector3(1, 1, 1)).multiply(new THREE.Matrix4().makeTranslation(-P.c.x, -P.c.y, -P.c.z));
     },
     // m = null takes the part away
-    pose(i, m) {
-      const e = m && m.elements;
-      for (const rig of rigs) for (const R of rig.ranges) {
-        if (R.i !== i) continue;
-        const pos = rig.geo.attributes.position.array, nor = rig.geo.attributes.normal.array;
-        for (let k = R.start * 3, end = (R.start + R.count) * 3; k < end; k += 3) {
-          if (!e) { pos[k] = 0; pos[k + 1] = -999; pos[k + 2] = 0; continue; }
-          const x = rig.pos[k], y = rig.pos[k + 1], z = rig.pos[k + 2], a = rig.nor[k], b = rig.nor[k + 1], c = rig.nor[k + 2];
-          pos[k] = e[0] * x + e[4] * y + e[8] * z + e[12];
-          pos[k + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
-          pos[k + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
-          nor[k] = e[0] * a + e[4] * b + e[8] * c;
-          nor[k + 1] = e[1] * a + e[5] * b + e[9] * c;
-          nor[k + 2] = e[2] * a + e[6] * b + e[10] * c;
-        }
-        rig.dirty = true;
-      }
-    },
-    commit() {
-      for (const rig of rigs) if (rig.dirty) {
-        rig.geo.attributes.position.needsUpdate = rig.geo.attributes.normal.needsUpdate = true;
-        rig.dirty = false;
-      }
+    pose(i, m) { poseRigs(rigs, i, m); },
+    commit() { commitRigs(rigs); },
+    show(v) { for (const rig of rigs) rig.mesh.visible = v; },
+    // the same parts with vertices of their own, for about.js to fly
+    fork(group) {
+      const own = rigs.map((rig) => {
+        const geo = rig.geo.clone(), mesh = new THREE.Mesh(geo, rig.mesh.material);
+        mesh.frustumCulled = false;
+        mesh.castShadow = rig.mesh.castShadow;
+        mesh.receiveShadow = true;
+        group.add(mesh);
+        return { ...rig, geo, mesh };
+      });
+      return { pose: (i, m) => poseRigs(own, i, m), commit: () => commitRigs(own) };
     },
   };
 }

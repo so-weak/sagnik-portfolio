@@ -49,9 +49,16 @@ function curve(keys, m0, m1) {
   };
 }
 
-export default {
-  key: 'twin',
-  async build(ctx) {
+// built once and shared: about.js stands the same scene under its own camera for the seam
+const built = new WeakMap();
+export function twinWorld(ctx) {
+  if (!built.has(ctx.renderer)) built.set(ctx.renderer, build(ctx));
+  return built.get(ctx.renderer);
+}
+
+export default { key: 'twin', build: twinWorld };
+
+async function build(ctx) {
     const { THREE, kit, mats, life } = ctx;
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
     const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -1386,8 +1393,18 @@ export default {
       return state;
     };
 
+    // whoever is about to draw takes the scene, as it was left
+    const holder = new THREE.Group();
+    const claim = (parent) => {
+      if (group.parent !== parent) parent.add(group);
+      group.position.y = 0;
+      group.visible = true;
+    };
+    claim(holder);
+
     return {
-      group, cam, camNarrow, look: lookState, update, bridge,
+      group: holder, world: group, claim, animate: update, cam, camNarrow, look: lookState, bridge,
+      update(p, t) { claim(holder); bridge.show(true); update(p, t); },
       // the walk ends on the deck, DECK_Y above this chapter's floor
       exit: { pos: [XEND, DZ], y: DECK_Y, heading: Math.PI / 2 },
       life: [
@@ -1397,5 +1414,4 @@ export default {
         { type: 'paper', chance: 0.15, p: [0.02, 0.3], from: [-1.9, 0.05, -3], to: [-3.1, 0.05, -22], count: 1, every: [20, 40] },
       ],
     };
-  },
-};
+}

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { loadSet, NOISE } from '../materials.js';
 import { porch } from './contact.js';
-import twin from './twin.js';
+import { twinWorld } from './twin.js';
 import { STAGE } from './bridge-break.js';
 
 const END = 0x3a1206;               // the ember dark the chapter ends in
@@ -12,6 +12,7 @@ const WY = -0.3;                    // still water
 const S = 0.56;                     // face units -> metres
 const FACE = new THREE.Vector3(2.9, 4.15, -23);
 const YAW = -0.25;
+const UP = new THREE.Vector3(0, 1, 0);
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const rand = (seed) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 
@@ -128,9 +129,11 @@ function plate(t, bevel, th) {
   return out;
 }
 
+// each shard is a few neighbouring facets moving as one heavy plate: from its place on a member of
+// the bridge, over an arc, into its place in the face
 const VERT_PARS = `
-  attribute vec3 aDeck, aCF, aCD, aCC;
-  attribute vec4 aT;
+  attribute vec3 aCF, aCD, aCC;
+  attribute vec4 aT, aRot;
   attribute float aSide;
   uniform float uP, uTime, uMirror, uOpen;
   uniform vec3 uHL, uHR;
@@ -138,27 +141,24 @@ const VERT_PARS = `
   vec3 rot(vec3 v, vec3 k, float a){ return v*cos(a) + cross(k,v)*sin(a) + k*dot(k,v)*(1.-cos(a)); }
 `;
 const VERT_MOVE = `
-  float a1 = smoothstep(aT.x, aT.x+.1, uP);
-  float a2 = smoothstep(aT.y, aT.y+.18, uP);
-  vec3 axis = normalize(vec3(sin(aT.w*7.1), cos(aT.w*3.7), sin(aT.w*5.3)+.3));
-  vec3 c = mix(aCD, aCC, a1);
-  c = mix(c, aCF, a2);
-  c += vec3(cos(aT.w*2.), sin(aT.w*2.), 0.)*sin(a2*3.14159)*.9;
-  vec3 sw = vec3(sin(aT.w*9.+uTime*.11), sin(aT.w*5.+uTime*.14), cos(aT.w*4.+uTime*.1));
-  c += sw*.14*a1*(1.-a2);
-  vec3 l = mix(aDeck - aCD, position - aCF, a2);
-  float tumble = a1*(1.-a2)*(sin(aT.w*3.)*1.3 + uTime*.05*(fract(aT.w)-.5));
+  float tt = clamp((uP - aT.y)/aT.z, 0., 1.);
+  float e = smoothstep(0., .86, tt);
+  float a1 = smoothstep(0., .45, tt);
+  float a2 = smoothstep(.55, 1., tt);
+  float click = sin(clamp((tt-.86)/.14, 0., 1.)*3.14159);
+  vec3 c = mix(mix(aCD, aCC, e), mix(aCC, aCF, e), e);
+  c += normalize(aCC - aCF)*click*.07;
   // the head breathes
   c.z += sin(uTime*.55 + aCF.y*.8 + aT.w*.7)*.006*a2;
-  vec3 transformed = c + rot(l, axis, tumble);
+  vec3 transformed = c + rot(position - aCF, aRot.xyz, aRot.w*(1.-e));
   // two leaves, hinged at the outer edges, swinging away
   if (uOpen > 0.) {
     vec3 h = aSide < 0. ? uHL : uHR;
     transformed = h + rot(transformed - h, vec3(0.,1.,0.), -aSide*uOpen);
-    transformed.x += aSide*uOpen*.75; transformed.z += uOpen*aSide*aSide*.0;
+    transformed.x += aSide*uOpen*.75;
   }
   vUnder = transformed.y;
-  // until its part breaks, the part itself is there
+  // until its member gives it up, the member itself is there
   if (uP < aT.x) transformed = vec3(0., -50., 0.);
   // the reflection trembles a little
   if (uMirror > .5) transformed.x += sin(transformed.y*6. + uTime*1.1)*.012 + sin(transformed.y*17. - uTime*1.7)*.005;
@@ -172,14 +172,14 @@ function shardMaterials(u, maps) {
       Object.assign(s.uniforms, uu, maps);
       s.vertexShader = VERT_PARS + `
         attribute vec3 aBary, aEdge; attribute vec4 aCol, aInk; attribute vec2 aSurf, aWall;
-        varying vec2 vWall;
+        varying vec2 vWall; varying float vClick;
         varying vec3 vBary, vEdge, vRest, vNow; varying vec4 vCol, vInk; varying vec2 vPh; varying vec2 vSurf;
       ` + s.vertexShader.replace('#include <begin_vertex>', VERT_MOVE + `
-        vBary = aBary; vEdge = aEdge; vRest = position; vNow = transformed; vCol = aCol; vInk = aInk; vPh = vec2(a1, a2); vSurf = aSurf; vWall = aWall;
+        vBary = aBary; vEdge = aEdge; vRest = position; vNow = transformed; vCol = aCol; vInk = aInk; vPh = vec2(a1, a2); vSurf = aSurf; vWall = aWall; vClick = click;
       `);
       s.fragmentShader = `
         uniform float uP, uMirror; varying float vUnder; uniform sampler2D tStone, tStoneR, tBrick, tNoise, tChq;
-        varying vec2 vWall;
+        varying vec2 vWall; varying float vClick;
         varying vec3 vBary, vEdge, vRest, vNow; varying vec4 vCol, vInk; varying vec2 vPh; varying vec2 vSurf;
         float gGrain, gRough, gWear, gChq;
       ` + s.fragmentShader
@@ -221,6 +221,7 @@ function shardMaterials(u, maps) {
           col = mix(col, vec3(.02,.017,.018), clamp(ink*flight,0.,1.)*.86);
           diffuseColor.rgb = col;
         `)
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vec3(.22,.14,.07)*vClick;')
         .replace('#include <roughnessmap_fragment>', `
           float metalness0 = floor(vCol.a)*.9;
           float roughnessFactor = mix(mix(.34 + gGrain*.3, fract(vCol.a)*.7 + gGrain*.3, vPh.x), .5 + gRough*.4, vPh.y);
@@ -248,84 +249,84 @@ function shardMaterials(u, maps) {
   return { front: make(0), mirror: make(1), depth };
 }
 
-// sources: triangles of the bridge's members at the moment each breaks, in this chapter's frame
-function shardGeometry(sources) {
+// the facets of the face, gathered into the plates that fly, in the order they are needed
+function facePlates() {
   const r = rand(91);
-  const head = headTriangles(r).filter((t) => t.kind !== 'fan' || r() < 0.62);
   const M = new THREE.Matrix4().compose(FACE, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), YAW), new THREE.Vector3(S, S, S));
   const tmp = new THREE.Vector3();
   const world = (q) => tmp.set(q[0], q[1], q[2]).applyMatrix4(M).toArray();
-
-  // the features are built first, so that something can be read early; the crown comes last
-  const pieces = head.map((t) => {
-    const cx = (t.v[0][0] + t.v[1][0] + t.v[2][0]) / 3, cy = (t.v[0][1] + t.v[1][1] + t.v[2][1]) / 3;
-    const feature = t.kind === 'lip' || t.kind === 'lid' || t.kind === 'socket';
-    const order = (feature ? 0 : t.kind === 'back' ? 3 : t.kind === 'fan' ? 4 : t.kind === 'neck' ? 2.5 : 1) + Math.hypot(cx, cy) * 0.2 + r() * 0.5;
-    return { v: t.v.map(world), w: t.w, ao: t.ao, kind: t.kind, cx, cy, order };
+  const facets = headTriangles(r).filter((t) => t.kind !== 'fan' || r() < 0.55).map((t) => {
+    const [cx, cy, cz] = [0, 1, 2].map((k) => (t.v[0][k] + t.v[1][k] + t.v[2][k]) / 3);
+    const group = t.kind === 'back' || t.kind === 'fan' || t.kind === 'neck' ? t.kind : 'front';
+    // eyes, nose and mouth first, the rim of the face after, then neck, back and crown
+    const order = group === 'back' ? 3 : group === 'fan' ? 4 : group === 'neck' ? 2.5 : Math.hypot(cx, (cy + 0.9) * 0.6) * 0.5;
+    return { v: t.v.map(world), w: t.w, ao: t.ao, kind: t.kind, cx, cy, at: [cx, cy, cz], group, order };
   }).sort((a, b) => a.order - b.order);
 
-  // every face piece needs one piece of bridge: halve the biggest until there are enough
-  const size = (s) => {
-    const [a, b, c] = s.t;
-    return b.clone().sub(a).cross(c.clone().sub(a)).length();
-  };
-  while (sources.length < pieces.length) {
-    let n = 0;
-    for (let i = 1; i < sources.length; i++) if (size(sources[i]) > size(sources[n])) n = i;
-    const s = sources[n], len = [0, 1, 2].map((i) => s.t[i].distanceTo(s.t[(i + 1) % 3]));
-    const i = len.indexOf(Math.max(...len)), j = (i + 1) % 3, k = (i + 2) % 3;
-    const mid = s.t[i].clone().add(s.t[j]).multiplyScalar(0.5), um = s.uv[i].map((v, a) => (v + s.uv[j][a]) / 2);
-    sources.splice(n, 1, { ...s, t: [s.t[i], mid, s.t[k]], uv: [s.uv[i], um, s.uv[k]] }, { ...s, t: [mid, s.t[j], s.t[k]], uv: [um, s.uv[j], s.uv[k]] });
+  const near = (a, b) => Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1], a.at[2] - b.at[2]);
+  const plates = [];
+  for (const f of facets) {
+    if (f.used) continue;
+    f.used = true;
+    const mates = facets.filter((g) => !g.used && g.group === f.group && near(f, g) < 1.3)
+      .sort((a, b) => near(f, a) - near(f, b)).slice(0, f.group === 'fan' ? 2 : 6);
+    for (const g of mates) g.used = true;
+    const all = [f, ...mates];
+    const c = new THREE.Vector3(), n = new THREE.Vector3();
+    for (const g of all) {
+      const [p, q, s] = g.v.map((v) => new THREE.Vector3(...v));
+      c.add(p.clone().add(q).add(s).divideScalar(3 * all.length));
+      n.add(q.sub(p).cross(s.sub(p)));
+    }
+    plates.push({ facets: all, c, n: n.normalize(), order: all.reduce((a, g) => a + g.order, 0) / all.length });
   }
-  // what is left over is the smallest of it: it falls into the water
-  const spare = new Set([...sources].sort((a, b) => size(a) - size(b)).slice(0, sources.length - pieces.length));
-  sources.sort((a, b) => a.tb - b.tb);
+  plates.sort((a, b) => a.order - b.order);
+  return { plates, M };
+}
 
-  const names = { position: 3, aDeck: 3, aCF: 3, aCD: 3, aCC: 3, aBary: 3, aEdge: 3, aT: 4, aCol: 4, aInk: 4, aSurf: 2, aWall: 2, aSide: 1 };
-  const count = sources.length * 42, A = {}, idx = {};
+function shardGeometry({ plates, M }) {
+  const r = rand(19);
+  const names = { position: 3, aCF: 3, aCD: 3, aCC: 3, aRot: 4, aBary: 3, aEdge: 3, aT: 4, aCol: 4, aInk: 4, aSurf: 2, aWall: 2, aSide: 1 };
+  const count = plates.reduce((a, p) => a + p.facets.length, 0) * 42, A = {}, idx = {};
   for (const k in names) { A[k] = new Float32Array(count * names[k]); idx[k] = 0; }
   const put = (k, ...v) => { for (const x of v) A[k][idx[k]++] = x; };
-  const centre = (t) => [0, 1, 2].map((k) => (t[0][k] + t[1][k] + t[2][k]) / 3);
   const lin = (hex) => new THREE.Color(hex).toArray();
   // [colour, roughness, metal, kind]: worn brass, concrete, stained glass, brick, steel
   const MATS = [[0xb98a3e, 0.42, 1, 3], [0x8d8a84, 0.85, 0, 1], [0x1f47a8, 0.08, 0, 1], [0xa8261b, 0.08, 0, 1], [0xd29a1c, 0.1, 0, 1], [0x8e3b28, 0.85, 0, 2], [0x6c747c, 0.45, 1, 1]];
 
-  let next = 0;
-  for (const src of sources) {
-    const dk = src.t.map((v) => v.toArray()), cd = centre(dk);
-    const sink = spare.has(src);
-    const p = sink ? { v: dk.map((q) => [q[0], q[1] - cd[1] - 1.6, q[2] - 2]), w: [0, 0, 0], ao: [1, 1, 1], kind: 'fan', cx: cd[0], cy: 0 } : pieces[next++];
-    const face = p.v, cf = centre(face);
-    // where the piece hangs once it is free: up, ahead, and clear of the words on the left
-    const cloud = [Math.max(0.6, cd[0] + (r() - 0.35) * 2.6), Math.max(0.8, cd[1] + (r() - 0.25) * 2.2), cd[2] - 0.8 - r() * 2.4];
-    const t2 = src.tb + 0.01 + (next / pieces.length) * 0.13 + r() * 0.02;
-    const mi = Math.floor(r() * MATS.length);
-    const [hex, rough, metal, kind] = MATS[mi];
-    const col = [...lin(hex), metal + rough * 0.99];
-    let tone = lin(0xc6c0b4).map((c) => c * (0.9 + r() * 0.16)), kindM = 1;
-    if (p.kind === 'lip') tone = lin(0x96645a);
-    else if (p.kind === 'lid') tone = lin(0xe2dacb);
-    else if (p.kind === 'socket') tone = lin(0xbcb2a4);
-    else if ((p.kind === 'back' || p.kind === 'fan' || p.kind === 'neck') && r() < (p.kind === 'fan' ? 0.4 : 0.1)) { tone = lin(hex).map((c) => c * 0.85); kindM = kind; }
-    else if (p.kind === 'skin' && Math.abs(p.cx) > 1.6 && r() < 0.08) { tone = lin(0xb08440); kindM = 3; }
-    let hatch = 0;
-    const hr = r();
-    if (p.kind === 'fan' ? hr < 0.6 : p.kind === 'neck' ? hr < 0.5 : p.kind === 'back' ? hr < 0.45 : p.kind === 'skin' && (Math.abs(p.cx) > 1.6 || p.cy > 2) && hr < 0.4) hatch = 0.05 + r() * 0.9;
+  for (const plateOf of plates) {
+    const { c, n, from, spot, turn, ctrl, gone, dep, dur, chequered } = plateOf;
+    const q = new THREE.Quaternion().setFromUnitVectors(n, turn);
+    const angle = 2 * Math.acos(Math.min(1, Math.abs(q.w))), sin = Math.sin(angle / 2) * (q.w < 0 ? -1 : 1);
+    const rot = angle > 1e-4 ? [q.x / sin, q.y / sin, q.z / sin, angle] : [0, 1, 0, 0];
+    const e1 = new THREE.Vector3(0, 1, 0).cross(n).normalize(), e2 = n.clone().cross(e1);
+    // one material to a plate, so that brick, glass and brass can be told apart
+    const [hex, rough, metal, kind] = MATS[Math.floor(r() * MATS.length)];
+    const col = [...lin(hex), metal + rough * 0.99], seed = r() * 6.28;
+    for (const p of plateOf.facets) {
+      let tone = lin(0xc6c0b4).map((v) => v * (0.9 + r() * 0.16)), kindM = 1;
+      if (p.kind === 'lip') tone = lin(0x96645a);
+      else if (p.kind === 'lid') tone = lin(0xe2dacb);
+      else if (p.kind === 'socket') tone = lin(0xbcb2a4);
+      else if ((p.kind === 'back' || p.kind === 'fan' || p.kind === 'neck') && r() < (p.kind === 'fan' ? 0.4 : 0.1)) { tone = lin(hex).map((v) => v * 0.85); kindM = kind; }
+      else if (p.kind === 'skin' && Math.abs(p.cx) > 1.6 && r() < 0.08) { tone = lin(0xb08440); kindM = 3; }
+      let hatch = 0;
+      const hr = r();
+      if (p.kind === 'fan' ? hr < 0.6 : p.kind === 'neck' ? hr < 0.5 : p.kind === 'back' ? hr < 0.45 : p.kind === 'skin' && (Math.abs(p.cx) > 1.6 || p.cy > 2) && hr < 0.4) hatch = 0.05 + r() * 0.9;
 
-    const F = plate(face, 0.016, p.kind === 'fan' ? 0.09 : 0.12);
-    const D = plate(dk, 0.004, src.th);
-    // the chequer pattern rides on the deck plates' tops
-    const U = plate(src.uv.map((q) => [q[0], q[1], 0]), 0.004, 0);
-    const side = p.cx < 0 ? -1 : 1, seed = r() * 6.28;
-    for (let i = 0; i < F.length; i++) {
-      put('position', ...F[i].toArray()); put('aDeck', ...D[i].toArray());
-      put('aCF', ...cf); put('aCD', ...cd); put('aCC', ...cloud);
-      const k = i % 3, front = i < 3;
-      put('aBary', ...(front ? [+(k === 0), +(k === 1), +(k === 2)] : [1, 1, 1]));
-      put('aEdge', ...(front ? p.w : [0, 0, 0]));
-      put('aT', src.tb, t2, 0, seed); put('aCol', ...col); put('aInk', ...tone, front ? hatch : 0);
-      put('aSurf', kindM, front ? p.ao[k] : 0.85);
-      put('aWall', U[i].x, U[i].y); put('aSide', side);
+      const F = plate(p.v, 0.016, p.kind === 'fan' ? 0.09 : 0.16);
+      const side = p.cx < 0 ? -1 : 1;
+      for (let i = 0; i < F.length; i++) {
+        put('position', ...F[i].toArray());
+        put('aCF', c.x, c.y, c.z); put('aCD', ...spot.toArray()); put('aCC', ...ctrl.toArray()); put('aRot', ...rot);
+        const k = i % 3, front = i < 3;
+        put('aBary', ...(front ? [+(k === 0), +(k === 1), +(k === 2)] : [1, 1, 1]));
+        put('aEdge', ...(front ? p.w : [0, 0, 0]));
+        put('aT', gone, dep, dur, seed); put('aCol', ...col); put('aInk', ...tone, front ? hatch : 0);
+        put('aSurf', kindM, front ? p.ao[k] : 0.85);
+        const l = F[i].clone().sub(c);
+        put('aWall', chequered ? l.dot(e1) : 0, chequered ? l.dot(e2) : 0); put('aSide', side);
+      }
     }
   }
   const g = new THREE.BufferGeometry();
@@ -333,29 +334,6 @@ function shardGeometry(sources) {
   g.computeVertexNormals();
   const hinge = (s) => new THREE.Vector3(s * 3.1, 0, 2.3).applyMatrix4(M);
   return { geo: g, hl: hinge(-1), hr: hinge(1) };
-}
-
-// the triangles of one part's members: a grid on the largest face of each box
-function cut(slabs, m, tb) {
-  const out = [];
-  for (const sl of slabs) {
-    const [A, B, C, D] = sl.q.map((v) => v.clone().applyMatrix4(m));
-    const W = A.distanceTo(B), H = A.distanceTo(D);
-    // thin members are only halved
-    const cells = (a, b) => (b < 0.06 ? 1 : Math.max(1, Math.round(a / 0.42)));
-    const nu = cells(W, H), nv = cells(H, W);
-    const at = (i, j) => {
-      const u = i / nu, v = j / nv;
-      const t = A.clone().lerp(B, u).lerp(D.clone().lerp(C, u), v);
-      t.uvm = sl.name === 'plate' ? [u * W, v * H] : [0.01 * u, 0.01 * v];
-      return t;
-    };
-    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
-      const a = at(i, j), b = at(i + 1, j), c = at(i + 1, j + 1), d = at(i, j + 1);
-      for (const t of (i + j) % 2 ? [[a, b, c], [a, c, d]] : [[a, b, d], [b, c, d]]) out.push({ t, uv: t.map((q) => q.uvm), th: sl.th, tb });
-    }
-  }
-  return out;
 }
 
 // his chequer plate: five-bar pattern as a height map
@@ -448,13 +426,14 @@ export default {
   key: 'about',
   async build(ctx) {
     const { kit, look } = ctx;
-    const [stone, brick, far, world] = await Promise.all([loadSet('plaster'), loadSet('brick'), cathedral(ctx.mats), twin.build(ctx)]);
+    const [stone, brick, far, world] = await Promise.all([loadSet('plaster'), loadSet('brick'), cathedral(ctx.mats), twinWorld(ctx)]);
     // twin's whole evening, exactly as it was left; everything of this chapter sits on its deck
     const whole = new THREE.Group(), stage = new THREE.Group();
-    whole.add(world.group, stage);
+    whole.add(stage);
     STAGE.decompose(stage.position, stage.quaternion, stage.scale);
     const toStage = STAGE.clone().invert();
-    const bridge = world.bridge;
+    const bridge = world.bridge, loose = bridge.fork(whole);
+    world.animate(1, 0);
     const group = stage;
     const eve = structuredClone(world.look(1));
     const size = new THREE.Vector2();
@@ -501,17 +480,73 @@ export default {
       out.compose(move.add(c), turnQ, one).multiply(N4.makeTranslation(-c.x, -c.y, -c.z));
       return out.multiply(bridge.loose(i, 1, t * (1 - k), M4));
     };
-    const sources = [];
-    const brokenM = new THREE.Matrix4();
-    bridge.parts.forEach((P, i) => {
-      flyMatrix(i, flight[i].tb, 0, brokenM).premultiply(toStage);
-      sources.push(...cut(P.slabs, brokenM, flight[i].tb));
+    // ---------- which member gives which plate, and when ----------
+    const face = facePlates();
+    // posts and cross beams give nothing: they drop into the rising water
+    let treads = 0;
+    const tier = (P) => {
+      const layer = P.geos[0].key.split('|')[0];
+      if (P.kind === 'tread') return treads++ < 8 ? 0 : -1;
+      if (P.kind === 'rail') return P.geos.some((g) => g.key === 'rails|mesh') ? 0 : -1;
+      if (P.kind === 'deck') return 1;
+      return layer === 'girders' ? 2 : -1;
+    };
+    // the large steel stays in the air longest
+    const carriers = bridge.parts.map((P, i) => ({ i, tier: tier(P) })).filter((o) => o.tier >= 0)
+      .sort((a, b) => a.tier - b.tier || flight[a.i].tb - flight[b.i].tb);
+    flight.forEach((f) => { f.fall = 0.232 + rr() * 0.025; f.gone = 9; });
+
+    // they lock in from .24, two thirds by .45, the last at .62
+    const N = face.plates.length;
+    face.plates.forEach((pl, k) => {
+      const x = k / (N - 1), arrive = x < 0.67 ? 0.238 + x / 0.67 * 0.212 : 0.45 + (x - 0.67) / 0.33 * 0.17;
+      pl.dur = 0.08 + rr() * 0.02;
+      pl.dep = arrive - pl.dur;
+      pl.carrier = carriers[Math.floor(k * carriers.length / N)];
+      const f = flight[pl.carrier.i];
+      f.fall = 0;
+      f.gone = Math.min(f.gone, pl.dep);
     });
+
+    // a member's matrix at p: up into the swirl, then out to the side to wait (or down into the water)
+    const dirM = new THREE.Vector3();
+    const memberAt = (i, p, t, out) => {
+      const f = flight[i];
+      flyMatrix(i, p, t, out);
+      const from = Math.max(f.tb, 0.23), wait = sm(from, from + 0.12, p);
+      // waiting: low and to the right, clear of the face and of the words
+      dirM.set(Math.max(f.to.x, 3.5) + 2 - f.to.x, 0.3 + f.to.y * 0.35 - f.to.y, 0).multiplyScalar(wait);
+      if (f.fall) { const q = Math.min(1.6, Math.max(0, (p - f.fall) / 0.04)); dirM.y -= 6 * q * q; }
+      dirM.applyAxisAngle(UP, Math.PI / 2);
+      out.elements[12] += dirM.x; out.elements[13] += dirM.y; out.elements[14] += dirM.z;
+      return out;
+    };
+
+    const given = new Map(), memberM = new THREE.Matrix4();
+    for (const pl of face.plates) {
+      const i = pl.carrier.i, f = flight[i];
+      if (!given.has(i)) {
+        memberAt(i, f.gone, 0, memberM).premultiply(toStage);
+        const slabs = bridge.parts[i].slabs;
+        const big = slabs.reduce((a, s) => (s.q[0].distanceTo(s.q[1]) * s.q[0].distanceTo(s.q[3]) > a.q[0].distanceTo(a.q[1]) * a.q[0].distanceTo(a.q[3]) ? s : a));
+        const [A, B, , D] = big.q.map((v) => v.clone().applyMatrix4(memberM));
+        const u = B.sub(A), v = D.sub(A);
+        given.set(i, { A, u, v, n: u.clone().cross(v).normalize(), k: 0, of: face.plates.filter((o) => o.carrier.i === i).length });
+      }
+      const s = given.get(i), along = (s.k++ + 0.5) / s.of, wide = s.u.length() > s.v.length();
+      pl.spot = s.A.clone().addScaledVector(s.u, wide ? along : 0.5).addScaledVector(s.v, wide ? 0.5 : along);
+      pl.turn = s.n;
+      pl.gone = f.gone;
+      pl.chequered = bridge.parts[i].kind !== 'rail';
+      // the arc: out to the right, up, and a little towards the eye
+      const mid = pl.spot.clone().add(pl.c).multiplyScalar(0.5);
+      pl.ctrl = new THREE.Vector3(Math.max(mid.x, 3) + rr() * 1.4, mid.y + 0.7 + rr() * 1.1, mid.z + 0.8);
+    }
+    const firstBreak = Math.min(...face.plates.map((pl) => pl.gone));
     const partM = new THREE.Matrix4();
-    const firstBreak = Math.min(...flight.map((f) => f.tb));
 
     const maps = { tStone: { value: stone.map }, tStoneR: { value: stone.rough }, tBrick: { value: brick.map }, tNoise: { value: NOISE }, tChq: { value: chequer() } };
-    const { geo, hl, hr } = shardGeometry(sources);
+    const { geo, hl, hr } = shardGeometry(face);
     const u = { uP: { value: 0 }, uTime: { value: 0 }, uOpen: { value: 0 }, uHL: { value: hl }, uHR: { value: hr } };
     const mats = shardMaterials(u, maps);
     const shards = new THREE.Mesh(geo, mats.front);
@@ -589,35 +624,38 @@ export default {
         // the key light walks slowly round the head (-90: this chapter is turned a quarter)
         light.sunAz = -208 - sm(late(0.45), late(0.82), p) * 88;
         const k = sm(0.04, 0.38, p);
-        return k <= 0 ? eve : look.mix(eve, light, k);
+        if (k <= 0) return eve;
+        const state = look.mix(eve, light, k);
+        state.fogDensity += 0.03 * sm(0.235, 0.29, p) * (1 - sm(0.33, 0.4, p));
+        return state;
       },
       update(p, t) {
         u.uP.value = p; u.uTime.value = t;
-        shards.visible = p >= firstBreak;
-        // the street sinks as the water rises over it
-        const sunk = -9 * sm(0.2, 0.52, p);
-        world.group.visible = p < 0.52;
-        if (world.group.visible) {
-          world.update(1, t);
-          world.group.position.y = sunk;
-          for (let i = 0; i < flight.length; i++) {
-            const f = flight[i];
-            if (p >= f.tb) bridge.pose(i, null);
-            else if (p > f.tl || sunk) {
-              if (p > f.tl) flyMatrix(i, p, t, partM); else bridge.loose(i, 1, t, partM);
-              partM.elements[13] -= sunk;
-              bridge.pose(i, partM);
-            }
+        shards.visible = mirror.visible = p >= firstBreak;
+        // the same scene twin.js drew, its own members put away: these fly instead
+        world.claim(whole);
+        bridge.show(false);
+        world.animate(1, t);
+        // the street sinks as the water rises over it, and is gone into the haze
+        world.world.position.y = -14 * sm(0.232, 0.34, p);
+        world.world.visible = p < 0.34;
+        for (let i = 0; i < flight.length; i++) {
+          const f = flight[i];
+          if (p >= f.gone || (f.fall && p > f.fall + 0.07)) loose.pose(i, null);
+          else {
+            if (p > f.tl) memberAt(i, p, t, partM); else bridge.loose(i, 1, t, partM);
+            loose.pose(i, partM);
           }
-          bridge.commit();
         }
+        loose.commit();
         const rise = sm(0.05, 0.34, p);
         water.visible = p > 0.05;
         water.position.y = -5.8 + (WY + 5.8) * rise;
         water.material.opacity = 0.86 - 0.3 * sm(0.4, 0.55, p);
-        mirror.visible = farM.visible = p > 0.3;
+        mirror.visible = mirror.visible && p > 0.3;
+        farM.visible = p > 0.3;
         far.visible = p > 0.1;
-        const up = 22 * (1 - sm(0.1, 0.42, p));
+        const up = 22 * (1 - sm(0.1, 0.34, p));
         far.position.y = WY - 0.05 - up; farM.position.y = WY + 0.05 + up;
         const night = sm(0.14, 0.4, p);
         for (let i = 0; i < nightly.length; i++) nightly[i].material.opacity = nightly[i].userData.opacity * night;
