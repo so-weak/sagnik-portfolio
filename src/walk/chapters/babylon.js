@@ -597,7 +597,16 @@ export default {
     /* ---------------- UV tunnel ---------------- */
     const uvMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.78, 0.66, 1.0).multiplyScalar(2.1) });
     const haze = new THREE.MeshBasicMaterial({ color: 0x6a54c8, map: soft, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-    const pane = new THREE.MeshStandardMaterial({ color: 0x9088c8, roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, emissive: 0x302060, emissiveIntensity: 0.8 });
+    // tinted acrylic: clear and reflective, violet only where the strips at each post light it
+    const lit = (() => {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 4; const g = c.getContext('2d');
+      const l = g.createLinearGradient(0, 0, 128, 0);
+      for (const [t, v] of [[0, 255], [0.12, 90], [0.35, 8], [0.65, 8], [0.88, 90], [1, 255]]) l.addColorStop(t, `rgb(${v},${v},${v})`);
+      g.fillStyle = l; g.fillRect(0, 0, 128, 4);
+      return new THREE.CanvasTexture(c);
+    })();
+    const pane = new THREE.MeshStandardMaterial({ color: 0x3c3850, roughness: 0.06, metalness: 0.4, envMapIntensity: 1.4, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide, emissive: 0x6248c8, emissiveMap: lit, emissiveIntensity: 1.4 });
+    const panel = (w, h, x, y, z, rx = 0) => { const g = new THREE.PlaneGeometry(w, h); g.rotateX(rx); g.translate(x, y, z); let m = batches.get(stages.fit); if (!m) batches.set(stages.fit, m = new Map()); (m.get(pane) || m.set(pane, []).get(pane)).push(g); };
     const tun = stages.fit;
     for (let x = 9.6; x <= 13.9; x += 0.72) {
       for (const z of [2.18, 3.82]) box(tun, steel, x - 0.035, 0, z - 0.035, x + 0.035, 2.62, z + 0.035);
@@ -605,10 +614,14 @@ export default {
       for (const z of [2.23, 3.77]) box(tun, uvMat, x - 0.008, 0.25, z - 0.006, x + 0.008, 2.45, z + 0.006);
       box(tun, uvMat, x - 0.008, 2.525, 2.25, x + 0.008, 2.545, 3.75);
     }
-    for (const z of [2.18, 3.82]) { box(tun, pane, 9.6, 0.1, z - 0.004, 13.9, 2.55, z + 0.004); box(tun, steel, 9.55, 2.56, z - 0.03, 13.95, 2.62, z + 0.03); }
-    box(tun, pane, 9.6, 2.63, 2.18, 13.9, 2.645, 3.82);
+    // one sheet to each bay, stopping at the posts, the head and a foot rail
+    for (let x = 9.6; x < 13.1; x += 0.72) { // the last frame stands at 13.2
+      for (const z of [2.18, 3.82]) { panel(0.65, 2.43, x + 0.36, 1.335, z); box(tun, steel, x + 0.035, 0.09, z - 0.02, x + 0.685, 0.12, z + 0.02); }
+      panel(0.65, 1.57, x + 0.36, 2.635, 3, -Math.PI / 2);
+    }
+    for (const z of [2.18, 3.82]) box(tun, steel, 9.55, 2.56, z - 0.03, 13.235, 2.62, z + 0.03);
     for (let i = 0; i < 3; i++) box(tun, concrete, 9.5, 0, 2.2, 10.1 + i * 0.35, 0.45 - i * 0.15, 3.8);
-    for (const x of [10.1, 11.5, 12.9]) for (const z of [2.3, 3.7]) { const g = new THREE.PlaneGeometry(2.4, 2.8); g.translate(x, 1.4, z); let l = batches.get(tun)?.get(haze); if (!l) { if (!batches.has(tun)) batches.set(tun, new Map()); batches.get(tun).set(haze, l = []); } l.push(g); }
+    for (const x of [10.4, 11.6, 12.8]) for (const z of [2.3, 3.7]) { const g = new THREE.PlaneGeometry(1.5, 2.3); g.translate(x, 1.3, z); let l = batches.get(tun)?.get(haze); if (!l) { if (!batches.has(tun)) batches.set(tun, new Map()); batches.get(tun).set(haze, l = []); } l.push(g); }
 
     /* street lamp with two globes, as on m04 */
     const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffc98a });
@@ -737,7 +750,9 @@ export default {
       [1, ...rest],
     ];
     const posPath = kit.path(KEYS.map((k) => [k[0], ...toW(...k[1])]), { start: 4, end: 0 });
-    const lookPath = kit.path(KEYS.map((k) => [k[0], ...toW(...k[2])]), { start: 0, end: 0 });
+    // the gaze leaves the glazing at the stair head a little before the feet do
+    const EARLY = { 0.39: 0.38, 0.43: 0.41, 0.465: 0.445 };
+    const lookPath = kit.path(KEYS.map((k) => [EARLY[k[0]] ?? k[0], ...toW(...k[2])]), { start: 0, end: 0 });
     const scalar = (i, p) => {
       let j = 0; while (j < KEYS.length - 2 && p > KEYS[j + 1][0]) j++;
       return lerp(KEYS[j][i], KEYS[j + 1][i], smooth(KEYS[j][0], KEYS[j + 1][0], p));
