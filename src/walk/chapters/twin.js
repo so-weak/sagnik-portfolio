@@ -1150,21 +1150,28 @@ async function build(ctx) {
     const FONT = 'TwinJost, Jost, "Century Gothic", Futura, sans-serif';
     // writes its own depth, so the lens blur treats it as near and leaves it sharp
     const annot = (map) => new THREE.MeshBasicMaterial({ map, transparent: true, alphaTest: 0.02, depthFunc: THREE.AlwaysDepth, toneMapped: false, fog: false });
-    const labelTex = (text) => canvas(768, 96, (g) => {
-      g.font = `300 48px ${FONT}`;
-      g.textBaseline = 'middle';
-            // a soft light halo, so a name stays legible over dark trees
-      g.lineJoin = 'round';
-      g.shadowColor = 'rgba(236,234,228,.9)'; g.shadowBlur = 14;
-      g.strokeStyle = 'rgba(236,234,228,.6)'; g.lineWidth = 9;
-      for (let i = 0; i < 2; i++) g.strokeText(text, 8, 50);
-      g.shadowBlur = 0;
-      g.fillStyle = '#050607';
-      g.strokeStyle = '#050607';
-      g.lineWidth = 1.6;
-      g.strokeText(text, 8, 50);
-      for (let i = 0; i < 3; i++) g.fillText(text, 8, 50);
-    });
+    // the part names are set like the page text: its serif, plain warm white
+    // (500 falls to the nearest Cormorant face the page ships)
+    const SERIF = "500 66px Cormorant, 'Cormorant Garamond', Garamond, Georgia, serif";
+    const serif = document.fonts.load(SERIF).catch(() => {});
+    await Promise.race([serif, new Promise((r) => setTimeout(r, 3000))]);
+    const labelTex = (text) => {
+      let width = 0;
+      const draw = (g) => {
+        g.clearRect(0, 0, 768, 192);
+        g.font = SERIF;
+        g.textBaseline = 'middle';
+        g.fillStyle = '#f6f1e8';
+        g.fillText(text, 40, 96);
+        if (ctx.narrow) g.fillText(text, 40, 96); // small on a phone: firm up the hairlines
+        width = g.measureText(text).width;
+      };
+      const t = canvas(768, 192, draw);
+      t.userData.width = width;
+      // a font that arrives late redraws the name
+      serif.then(() => { draw(t.image.getContext('2d')); t.userData.width = width; t.needsUpdate = true; });
+      return t;
+    };
     // camera frame of the exploded view, so names line up in one column as on b08
     // a thin vertical from each foundation up through the layers that sit over it
     const guideMat = new THREE.LineBasicMaterial({ color: 0x24272b, transparent: true, depthWrite: false, fog: false });
@@ -1184,7 +1191,7 @@ async function build(ctx) {
     const eb = basis(EX);
     const labels = new THREE.Group();
     const labelMats = [];
-    const leaderMat = new THREE.LineBasicMaterial({ color: 0x0c0d0f, transparent: true, depthFunc: THREE.AlwaysDepth, fog: false, toneMapped: false });
+    const leaderMat = new THREE.LineBasicMaterial({ color: 0xf6f1e8, transparent: true, depthFunc: THREE.AlwaysDepth, fog: false, toneMapped: false });
     const names = [
       ['Guard rail', 'rails', V(0.6, DECK_Y + RH, DZ + HALF)],
       ['Straight flight', 'stairs', V(0.8, 4.2, -15.5)],
@@ -1197,16 +1204,38 @@ async function build(ctx) {
     for (const [text, layer, at] of names) {
       const a = at.clone();
       a.y += LIFT[layer];
+      // a phone crops the right end of the bridge: meet these two parts further in
+      if (ctx.narrow && layer === 'rails') a.x = -5;
+      if (ctx.narrow && layer === 'stairs') a.x = 0.1;
       const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, a]), leaderMat);
       line.renderOrder = 19;
       line.frustumCulled = false;
       const mat = annot(labelTex(text));
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(8, 1), mat);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(8, 2), mat);
       m.renderOrder = 20;
       labels.add(line, m);
       labelMats.push(mat);
       tags.push({ a, line, m });
     }
+    // one wide soft shade behind the whole column, like the one behind the page text
+    const shadeMat = new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false, dithering: true,
+      map: canvas(256, 256, (g) => {
+        const k = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+        for (let i = 0; i <= 10; i++) k.addColorStop(i / 10, `rgba(8,8,11,${(0.84 * (1 - (i / 10) ** 3) ** 2).toFixed(3)})`);
+        g.fillStyle = k;
+        g.fillRect(0, 0, 256, 256);
+      }) });
+    const shade = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), shadeMat);
+    shade.renderOrder = 18;
+    shade.frustumCulled = false;
+    labels.add(shade);
+    // a small dot where each leader meets its part
+    const dotMat = new THREE.PointsMaterial({ color: 0xf6f1e8, size: 7 * ctx.renderer.getPixelRatio(), sizeAttenuation: false, transparent: true, alphaTest: 0.02, depthFunc: THREE.AlwaysDepth, fog: false, toneMapped: false,
+      map: canvas(64, 64, (g) => { g.fillStyle = '#fff'; g.beginPath(); g.arc(32, 32, 29, 0, 7); g.fill(); }) });
+    const dots = new THREE.Points(new THREE.BufferGeometry().setFromPoints(tags.map((t) => t.a)), dotMat);
+    dots.renderOrder = 19;
+    dots.frustumCulled = false;
+    labels.add(dots);
     group.add(labels);
 
     const TL = { pos: V(11, 7.4, 2.5), look: V(-11.5, 2.6, -19), fov: 44 };
@@ -1274,19 +1303,34 @@ async function build(ctx) {
       const el = ctx.renderer.domElement;
       const tanV = Math.tan((view.fov / 2) * Math.PI / 180), tanH = tanV * (el.width / el.height || 1.6);
       tlBasis.makeBasis(vr, vu, end.copy(vf).negate());
+      // the column sits on the right; on a phone on the left, over the calm sky and trees
+      const textX = ctx.narrow ? -0.91 : 0.644, kh = ctx.narrow ? 0.063 : 0.095;
+      const at3 = (out, x, y, d) => out.copy(view.pos).addScaledVector(vf, d).addScaledVector(vr, x * d * tanH).addScaledVector(vu, y * d * tanV);
+      let widest = 0;
       for (let i = 0; i < tags.length; i++) {
         const t = tags[i];
         const d = rel.copy(t.a).sub(view.pos).dot(vf);
         const y = Math.min(0.86, Math.max(-0.86, rel.dot(vu) / (d * tanV)));
-        const h = d * tanV * (ctx.narrow ? 0.045 : 0.095);
-        end.copy(view.pos).addScaledVector(vf, d).addScaledVector(vr, d * tanH * (ctx.narrow ? 0.4 : 0.68)).addScaledVector(vu, y * d * tanV);
+        const h = d * tanV * kh;
+        const wN = (t.m.material.map.userData.width / 96) * h / (d * tanH);
+        widest = Math.max(widest, wN);
+        // the leader stops short of the word; where the part is under the word, the word sits above the line
+        let stop = textX - 0.012, lift = 0;
+        if (ctx.narrow) {
+          stop = textX + wN + 0.04;
+          if (rel.dot(vr) / (d * tanH) < stop + 0.04) { stop = textX; lift = h * 0.6; }
+        }
+        at3(end, stop, y, d);
         const at = t.line.geometry.attributes.position;
         at.setXYZ(1, end.x, end.y, end.z);
         at.needsUpdate = true;
-        t.m.position.copy(end).addScaledVector(vr, h * 4 + d * tanH * 0.012);
+        at3(t.m.position, textX, y, d).addScaledVector(vr, h * (4 - 40 / 96)).addScaledVector(vu, lift);
         t.m.quaternion.setFromRotationMatrix(tlBasis);
         t.m.scale.setScalar(h);
       }
+      at3(shade.position, textX + widest / 2, 0, 10);
+      shade.quaternion.setFromRotationMatrix(tlBasis);
+      shade.scale.set((ctx.narrow ? 1.25 : 0.68) * 10 * tanH, 1.7 * 10 * tanV, 1);
     };
 
     // ---------- camera ----------
@@ -1369,8 +1413,10 @@ async function build(ctx) {
       const lk = sm(0.45, 0.475, p) * (1 - sm(0.545, 0.56, p));
       labels.visible = lk > 0.01;
       if (labels.visible) placeLabels(p);
-      leaderMat.opacity = lk;
+      leaderMat.opacity = lk * 0.7;
+      dotMat.opacity = lk * 0.9;
       for (let i = 0; i < labelMats.length; i++) labelMats[i].opacity = lk;
+      shadeMat.opacity = lk;
 
       const tk = sm(0.57, 0.59, p) * (1 - sm(0.735, 0.755, p));
       tl.visible = tk > 0.01;
