@@ -702,7 +702,12 @@ async function build(ctx) {
     const city = new THREE.Group(), farCity = new THREE.Group();
     group.add(city);
     backdrop.add(farCity);
-    const cities = new Map([[city, {}], [farCity, {}]]);
+    // the terrace behind about.js's first words: the same houses, but their windows can go out
+    // one by one and the whole of it can sink into night haze. Twin itself leaves both at 0.
+    const quiet = new THREE.Group();
+    backdrop.add(quiet);
+    const cities = new Map([[city, {}], [farCity, {}], [quiet, {}]]);
+    const dim = { dark: { value: 0 }, haze: { value: 0 } };
     const bm = new THREE.Matrix4();
     const slate = std({ color: 0x33373d, map: paint, roughness: 0.55, metalness: 0.25, side: THREE.DoubleSide });
     // triangle soup with the attributes the boxes have
@@ -729,6 +734,11 @@ async function build(ctx) {
             col.set([v, v * 0.96, v * 0.94], i * 3);
           }
           g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        }
+        if (k === 'lit') {
+          // when this window goes out
+          const h = Math.sin(cx * 3.1 + cz * 7.7 + x * 12.9 + y * 4.3) * 43758.5;
+          g.setAttribute('aOff', new THREE.Float32BufferAttribute(new Array(g.attributes.position.count).fill(0.02 + 0.96 * (h - Math.floor(h))), 1));
         }
         parts[k].push(g);
       };
@@ -794,7 +804,7 @@ async function build(ctx) {
         if (floors === last) floors = floors === hi ? lo : floors + 1;
         last = floors;
         const c = u + w / 2, x = along === 'x' ? c : at, z = along === 'x' ? at : c;
-        building(x < XEND ? farCity : city, x + (along === 'z' ? (rnd() - 0.5) * 0.3 : 0), z + (along === 'x' ? (rnd() - 0.5) * 0.3 : 0), yaw, w, floors, 0.72 + rnd() * 0.42, detail);
+        building(along === 'z' && at === -44 ? quiet : x < XEND ? farCity : city, x + (along === 'z' ? (rnd() - 0.5) * 0.3 : 0), z + (along === 'x' ? (rnd() - 0.5) * 0.3 : 0), yaw, w, floors, 0.72 + rnd() * 0.42, detail);
         u += w;
       }
     };
@@ -821,10 +831,30 @@ async function build(ctx) {
       }
       city.add(new THREE.Mesh(mergeGeos(g), std({ color: 0x8c8780, roughness: 0.9 })));
     }
+    const dimmed = (src, k) => {
+      const m = src.clone();
+      // a clone drops the shader patches the scanned materials carry (world mapping, tint)
+      const patch = src.onBeforeCompile, key = src.customProgramCacheKey();
+      if (k === 'lit') litQuiet = m;
+      m.onBeforeCompile = (s, r) => {
+        patch.call(m, s, r);
+        Object.assign(s.uniforms, { uDark: dim.dark, uHaze: dim.haze });
+        if (k === 'lit') {
+          s.vertexShader = 'attribute float aOff; varying float vOff;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vOff = aOff;');
+          s.fragmentShader = 'uniform float uDark; varying float vOff;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>',
+            '#include <emissivemap_fragment>\n totalEmissiveRadiance *= smoothstep(-0.02, 0.0, vOff - uDark);');
+        }
+        s.fragmentShader = 'uniform float uHaze;\n' + s.fragmentShader.replace('#include <dithering_fragment>',
+          '#include <dithering_fragment>\n gl_FragColor.rgb = mix(gl_FragColor.rgb' + (k === 'stone' ? ' * (1.0 - 0.6 * uHaze)' : '') + ', vec3(0.022, 0.033, 0.075), 0.66 * uHaze);');
+      };
+      m.customProgramCacheKey = () => 'twin-quiet-' + k + key;
+      return m;
+    };
+    let litQuiet = null;
     for (const [g, parts] of cities) {
       const matsOf = { brick, glass, lit, stone: stoneTrim, frame: frameMat, slate };
       for (const [k, list] of Object.entries(parts)) {
-        const m = new THREE.Mesh(mergeGeos(list), matsOf[k]);
+        const m = new THREE.Mesh(mergeGeos(list), g === quiet ? dimmed(matsOf[k], k) : matsOf[k]);
         m.receiveShadow = true;
         g.add(m);
       }
@@ -1370,6 +1400,7 @@ async function build(ctx) {
       guides.visible = up > 0.01;
       guideMat.opacity = 0.38 * sm(0.35, 1, up);
       lit.emissiveIntensity = 0.9 + 1.0 * sm(0.78, 1, p);
+      if (litQuiet) litQuiet.emissiveIntensity = lit.emissiveIntensity;
     };
     update(0, 0);
 
@@ -1404,7 +1435,8 @@ async function build(ctx) {
 
     return {
       group: holder, world: group, claim, animate: update, cam, camNarrow, look: lookState, bridge,
-      update(p, t) { claim(holder); bridge.show(true); update(p, t); },
+      dim,
+      update(p, t) { claim(holder); bridge.show(true); dim.dark.value = dim.haze.value = 0; update(p, t); },
       // the walk ends on the deck, DECK_Y above this chapter's floor
       exit: { pos: [XEND, DZ], y: DECK_Y, heading: Math.PI / 2 },
       life: [

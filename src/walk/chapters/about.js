@@ -636,6 +636,9 @@ export default {
         world.claim(whole);
         bridge.show(false);
         world.animate(1, t);
+        // behind the words on the left, the windows go out and the terrace fades into the night
+        world.dim.dark.value = Math.min(1, Math.max(0, (p - 0.08) / 0.08));
+        world.dim.haze.value = sm(0.08, 0.18, p);
         // the street sinks as the water rises over it, and is gone into the haze
         world.world.position.y = -14 * sm(0.232, 0.34, p);
         world.world.visible = p < 0.34;
