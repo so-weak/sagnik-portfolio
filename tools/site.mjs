@@ -88,9 +88,9 @@ need(`${PLANTS}plants.json`, 'plants.js');
 if (have.has(`${PLANTS}plants.json`)) {
   composed('plants.json', [`${PLANTS}tree.webp`, ...Object.keys(JSON.parse(read(`${PLANTS}plants.json`))).flatMap((n) => [`${PLANTS}${n}.webp`, `${PLANTS}${n}.bin`])]);
 }
-// chapters/visual.js: assets/img/m<n>.webp for a list of numbers
-composed('chapters/visual.js', (src('chapters/visual.js').match(/\[(\d+(?:,\s*\d+)+)\][^;]{0,80}assets\/img\/m\$\{/)?.[1].split(',') ?? [])
-  .map((n) => `assets/img/m${n.trim()}.webp`));
+// chapters/visual.js: assets/img/m<n>.webp, n is the first value of every PICTURES entry
+composed('chapters/visual.js', [...(src('chapters/visual.js').match(/const PICTURES = \[\n([\s\S]*?)\n\];/)?.[1] ?? '').matchAll(/^\s*\[(\d+),/gm)]
+  .map((m) => `assets/img/m${m[1]}.webp`));
 
 if (errors.length) fail(errors);
 
