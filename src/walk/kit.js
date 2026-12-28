@@ -152,7 +152,7 @@ export function createKit({ renderer } = {}) {
   };
 
   // ---- wet reflection: one mirrored pass per frame, shared by every floor at that height
-  const refl = { rt: null, matrix: new THREE.Matrix4(), frame: 0, drawn: -1, y: 0, cam: new THREE.PerspectiveCamera(), managed: false };
+  const refl = { rt: null, matrix: new THREE.Matrix4(), frame: 0, drawn: -1, at: null, y: 0, cam: new THREE.PerspectiveCamera(), managed: false };
   const v = { p: new THREE.Vector3(), c: new THREE.Vector3(), l: new THREE.Vector3(), f: new THREE.Vector3(), up: new THREE.Vector3(), size: new THREE.Vector2(), world: new THREE.Vector3() };
   const plane = new THREE.Plane(), clip = new THREE.Vector4(), q4 = new THREE.Vector4(), N = new THREE.Vector3(0, 1, 0);
 
@@ -237,7 +237,11 @@ export function createKit({ renderer } = {}) {
       const stamp = refl.managed ? refl.frame : r.info.render.frame;
       if (!refl.managed) refl.y = floorY;
       const same = Math.abs(floorY - refl.y) < 0.05;
-      if (same && refl.drawn !== stamp) { refl.drawn = stamp; renderReflection(r, scene, camera, floorY); }
+      if (same && refl.drawn !== stamp) {
+        refl.drawn = stamp;
+        // the last mirrored picture, with its own matrix, still lies right on the floor for one more frame
+        if (!(refl.keep && refl.rt && refl.at === floorY)) { refl.at = floorY; renderReflection(r, scene, camera, floorY); }
+      }
       mat.uniforms.tMap.value = refl.rt ? refl.rt.texture : null;
       mat.uniforms.uOn.value = same && refl.rt ? 1 : 0;
       mat.uniformsNeedUpdate = true;
@@ -245,7 +249,7 @@ export function createKit({ renderer } = {}) {
     return mesh;
   };
   // engine: call once per frame with the height of the floor to mirror
-  kit.beginFrame = (floorY) => { refl.managed = true; refl.frame++; refl.y = floorY; };
+  kit.beginFrame = (floorY, keep = false) => { refl.managed = true; refl.frame++; refl.y = floorY; refl.keep = keep; };
 
   kit.instances = (geometry, material, matrices) => {
     const m = new THREE.InstancedMesh(geometry, material, matrices.length);

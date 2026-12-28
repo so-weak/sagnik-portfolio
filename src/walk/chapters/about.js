@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import { loadSet, NOISE } from '../materials.js';
 import { porch } from './contact.js';
+import twin from './twin.js';
+import { STAGE } from './bridge-break.js';
 
 const END = 0x3a1206;               // the ember dark the chapter ends in
 const WY = -0.3;                    // still water
@@ -136,11 +138,12 @@ const VERT_PARS = `
   vec3 rot(vec3 v, vec3 k, float a){ return v*cos(a) + cross(k,v)*sin(a) + k*dot(k,v)*(1.-cos(a)); }
 `;
 const VERT_MOVE = `
-  float a1 = aT.x < 0. ? 1. : smoothstep(aT.x, aT.x+.14, uP);
-  float a2 = aT.y < 0. ? 1. : smoothstep(aT.y, aT.y+.2, uP);
+  float a1 = smoothstep(aT.x, aT.x+.1, uP);
+  float a2 = smoothstep(aT.y, aT.y+.18, uP);
   vec3 axis = normalize(vec3(sin(aT.w*7.1), cos(aT.w*3.7), sin(aT.w*5.3)+.3));
   vec3 c = mix(aCD, aCC, a1);
   c = mix(c, aCF, a2);
+  c += vec3(cos(aT.w*2.), sin(aT.w*2.), 0.)*sin(a2*3.14159)*.9;
   vec3 sw = vec3(sin(aT.w*9.+uTime*.11), sin(aT.w*5.+uTime*.14), cos(aT.w*4.+uTime*.1));
   c += sw*.14*a1*(1.-a2);
   vec3 l = mix(aDeck - aCD, position - aCF, a2);
@@ -155,6 +158,8 @@ const VERT_MOVE = `
     transformed.x += aSide*uOpen*.75; transformed.z += uOpen*aSide*aSide*.0;
   }
   vUnder = transformed.y;
+  // until its part breaks, the part itself is there
+  if (uP < aT.x) transformed = vec3(0., -50., 0.);
   // the reflection trembles a little
   if (uMirror > .5) transformed.x += sin(transformed.y*6. + uTime*1.1)*.012 + sin(transformed.y*17. - uTime*1.7)*.005;
 `;
@@ -243,53 +248,57 @@ function shardMaterials(u, maps) {
   return { front: make(0), mirror: make(1), depth };
 }
 
-function shardGeometry(wall) {
-  const r = rand(91), wallInv = wall.clone().invert();
+// sources: triangles of the bridge's members at the moment each breaks, in this chapter's frame
+function shardGeometry(sources) {
+  const r = rand(91);
   const head = headTriangles(r).filter((t) => t.kind !== 'fan' || r() < 0.62);
   const M = new THREE.Matrix4().compose(FACE, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), YAW), new THREE.Vector3(S, S, S));
   const tmp = new THREE.Vector3();
   const world = (q) => tmp.set(q[0], q[1], q[2]).applyMatrix4(M).toArray();
 
-  // the sheet of steel that fills the first frame: large triangles, square to the eye
-  const NX = 12, NY = 8, CW = 0.52, jit = [];
-  for (let i = 0; i <= NX; i++) { jit.push([]); for (let k = 0; k <= NY; k++) jit[i].push([(i - NX / 2) * CW + (i % NX ? (r() - 0.5) * 0.24 : 0), (k - NY / 2) * CW + (k % NY ? (r() - 0.5) * 0.24 : 0)]); }
-  const sheet = [];
-  const at = (q) => tmp.set(q[0], q[1], 0).applyMatrix4(wall).toArray();
-  for (let i = 0; i < NX; i++) for (let k = 0; k < NY; k++) {
-    const a = jit[i][k], b = jit[i + 1][k], c = jit[i + 1][k + 1], d = jit[i][k + 1];
-    for (const t of (i + k) % 2 ? [[a, b, c], [a, c, d]] : [[a, b, d], [b, c, d]]) {
-      sheet.push({ v: t.map(at), uv: t, d: Math.hypot((a[0] + c[0]) / 2, (a[1] + c[1]) / 2) });
-    }
-  }
-
+  // the features are built first, so that something can be read early; the crown comes last
   const pieces = head.map((t) => {
     const cx = (t.v[0][0] + t.v[1][0] + t.v[2][0]) / 3, cy = (t.v[0][1] + t.v[1][1] + t.v[2][1]) / 3;
-    const score = t.kind === 'lip' || t.kind === 'lid' || t.kind === 'socket' || t.kind === 'back' ? -1
-      : r() + (t.kind === 'fan' ? 0.45 : 0) + (cx > 0.4 ? 0.55 : 0) + (cy > 2.2 || cy < -3 ? 0.45 : 0);
-    return { v: t.v.map(world), w: t.w, ao: t.ao, kind: t.kind, cx, cy, score, from: null };
-  });
-  // the pieces still missing at the start come off the sheet; the rest of the head already stands
-  const late = pieces.filter((p) => p.score > 0).sort((a, b) => b.score - a.score).slice(0, sheet.length);
-  const order = sheet.map((_, i) => i).sort(() => r() - 0.5);
-  late.forEach((p, i) => { p.from = sheet[order[i]]; });
+    const feature = t.kind === 'lip' || t.kind === 'lid' || t.kind === 'socket';
+    const order = (feature ? 0 : t.kind === 'back' ? 3 : t.kind === 'fan' ? 4 : t.kind === 'neck' ? 2.5 : 1) + Math.hypot(cx, cy) * 0.2 + r() * 0.5;
+    return { v: t.v.map(world), w: t.w, ao: t.ao, kind: t.kind, cx, cy, order };
+  }).sort((a, b) => a.order - b.order);
+
+  // every face piece needs one piece of bridge: halve the biggest until there are enough
+  const size = (s) => {
+    const [a, b, c] = s.t;
+    return b.clone().sub(a).cross(c.clone().sub(a)).length();
+  };
+  while (sources.length < pieces.length) {
+    let n = 0;
+    for (let i = 1; i < sources.length; i++) if (size(sources[i]) > size(sources[n])) n = i;
+    const s = sources[n], len = [0, 1, 2].map((i) => s.t[i].distanceTo(s.t[(i + 1) % 3]));
+    const i = len.indexOf(Math.max(...len)), j = (i + 1) % 3, k = (i + 2) % 3;
+    const mid = s.t[i].clone().add(s.t[j]).multiplyScalar(0.5), um = s.uv[i].map((v, a) => (v + s.uv[j][a]) / 2);
+    sources.splice(n, 1, { ...s, t: [s.t[i], mid, s.t[k]], uv: [s.uv[i], um, s.uv[k]] }, { ...s, t: [mid, s.t[j], s.t[k]], uv: [um, s.uv[j], s.uv[k]] });
+  }
+  // what is left over is the smallest of it: it falls into the water
+  const spare = new Set([...sources].sort((a, b) => size(a) - size(b)).slice(0, sources.length - pieces.length));
+  sources.sort((a, b) => a.tb - b.tb);
 
   const names = { position: 3, aDeck: 3, aCF: 3, aCD: 3, aCC: 3, aBary: 3, aEdge: 3, aT: 4, aCol: 4, aInk: 4, aSurf: 2, aWall: 2, aSide: 1 };
-  const count = pieces.length * 42, A = {}, idx = {};
+  const count = sources.length * 42, A = {}, idx = {};
   for (const k in names) { A[k] = new Float32Array(count * names[k]); idx[k] = 0; }
   const put = (k, ...v) => { for (const x of v) A[k][idx[k]++] = x; };
   const centre = (t) => [0, 1, 2].map((k) => (t[0][k] + t[1][k] + t[2][k]) / 3);
   const lin = (hex) => new THREE.Color(hex).toArray();
-  // [colour, roughness, metal, kind]: worn brass, concrete, stained glass, brick
+  // [colour, roughness, metal, kind]: worn brass, concrete, stained glass, brick, steel
   const MATS = [[0xb98a3e, 0.42, 1, 3], [0x8d8a84, 0.85, 0, 1], [0x1f47a8, 0.08, 0, 1], [0xa8261b, 0.08, 0, 1], [0xd29a1c, 0.1, 0, 1], [0x8e3b28, 0.85, 0, 2], [0x6c747c, 0.45, 1, 1]];
 
-  for (const p of pieces) {
-    const face = p.v, cf = centre(face), dk = p.from ? p.from.v : face, cd = centre(dk);
-    // out past the edges of the face, never in front of it
-    const a = r() * 6.28, rr = 5.8 + r() * 3.6;
-    const cloud = p.from ? world([Math.abs(Math.cos(a)) * rr * (r() < 0.72 ? 1 : -0.85), Math.sin(a) * rr * 0.85 + 0.4, -3 - r() * 6]) : cf;
-    const t1 = p.from ? 0.015 + Math.min(1, p.from.d / 2.6) * 0.04 + r() * 0.012 : -1;
-    // they arrive from the brow downwards, in no hurry
-    const t2 = p.from ? 0.14 + r() * 0.5 : -1;
+  let next = 0;
+  for (const src of sources) {
+    const dk = src.t.map((v) => v.toArray()), cd = centre(dk);
+    const sink = spare.has(src);
+    const p = sink ? { v: dk.map((q) => [q[0], q[1] - cd[1] - 1.6, q[2] - 2]), w: [0, 0, 0], ao: [1, 1, 1], kind: 'fan', cx: cd[0], cy: 0 } : pieces[next++];
+    const face = p.v, cf = centre(face);
+    // where the piece hangs once it is free: up, ahead, and clear of the words on the left
+    const cloud = [Math.max(-0.6, cd[0] + (r() - 0.35) * 2.6), Math.max(0.5, cd[1] + (r() - 0.25) * 2.2), cd[2] - 0.6 - r() * 2.4];
+    const t2 = src.tb + 0.03 + (next / pieces.length) * 0.2 + r() * 0.03;
     const mi = Math.floor(r() * MATS.length);
     const [hex, rough, metal, kind] = MATS[mi];
     const col = [...lin(hex), metal + rough * 0.99];
@@ -304,21 +313,19 @@ function shardGeometry(wall) {
     if (p.kind === 'fan' ? hr < 0.6 : p.kind === 'neck' ? hr < 0.5 : p.kind === 'back' ? hr < 0.45 : p.kind === 'skin' && (Math.abs(p.cx) > 1.6 || p.cy > 2) && hr < 0.4) hatch = 0.05 + r() * 0.9;
 
     const F = plate(face, 0.016, p.kind === 'fan' ? 0.09 : 0.12);
-    const D = p.from ? plate(dk, 0.007, 0.08) : F;
-    const side = p.kind === 'fan' ? 1 : p.cx < 0 ? -1 : 1;
+    const D = plate(dk, 0.004, src.th);
+    // the chequer pattern rides on the deck plates' tops
+    const U = plate(src.uv.map((q) => [q[0], q[1], 0]), 0.004, 0);
+    const side = p.cx < 0 ? -1 : 1, seed = r() * 6.28;
     for (let i = 0; i < F.length; i++) {
       put('position', ...F[i].toArray()); put('aDeck', ...D[i].toArray());
       put('aCF', ...cf); put('aCD', ...cd); put('aCC', ...cloud);
       const k = i % 3, front = i < 3;
       put('aBary', ...(front ? [+(k === 0), +(k === 1), +(k === 2)] : [1, 1, 1]));
       put('aEdge', ...(front ? p.w : [0, 0, 0]));
-      put('aT', t1, t2, 0, ((cf[0] * 7.3 + cf[1] * 13.1) % 6.28 + 6.28) % 6.28); put('aCol', ...col); put('aInk', ...tone, front ? hatch : 0);
+      put('aT', src.tb, t2, 0, seed); put('aCol', ...col); put('aInk', ...tone, front ? hatch : 0);
       put('aSurf', kindM, front ? p.ao[k] : 0.85);
-      put('aWall', 0, 0); put('aSide', side);
-    }
-    if (p.from) {
-      const base = idx.aWall - F.length * 2;
-      D.forEach((v, i) => { tmp.copy(v).applyMatrix4(wallInv); A.aWall[base + i * 2] = tmp.x; A.aWall[base + i * 2 + 1] = tmp.y; });
+      put('aWall', U[i].x, U[i].y); put('aSide', side);
     }
   }
   const g = new THREE.BufferGeometry();
@@ -326,6 +333,29 @@ function shardGeometry(wall) {
   g.computeVertexNormals();
   const hinge = (s) => new THREE.Vector3(s * 3.1, 0, 2.3).applyMatrix4(M);
   return { geo: g, hl: hinge(-1), hr: hinge(1) };
+}
+
+// the triangles of one part's members: a grid on the largest face of each box
+function cut(slabs, m, tb) {
+  const out = [];
+  for (const sl of slabs) {
+    const [A, B, C, D] = sl.q.map((v) => v.clone().applyMatrix4(m));
+    const W = A.distanceTo(B), H = A.distanceTo(D);
+    // thin members are only halved
+    const cells = (a, b) => (b < 0.06 ? 1 : Math.max(1, Math.round(a / 0.42)));
+    const nu = cells(W, H), nv = cells(H, W);
+    const at = (i, j) => {
+      const u = i / nu, v = j / nv;
+      const t = A.clone().lerp(B, u).lerp(D.clone().lerp(C, u), v);
+      t.uvm = sl.name === 'plate' ? [u * W, v * H] : [0.01 * u, 0.01 * v];
+      return t;
+    };
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+      const a = at(i, j), b = at(i + 1, j), c = at(i + 1, j + 1), d = at(i, j + 1);
+      for (const t of (i + j) % 2 ? [[a, b, c], [a, c, d]] : [[a, b, d], [b, c, d]]) out.push({ t, uv: t.map((q) => q.uvm), th: sl.th, tb });
+    }
+  }
+  return out;
 }
 
 // his chequer plate: five-bar pattern as a height map
@@ -366,9 +396,9 @@ function dotTexture() {
 }
 
 // camera: cubic Hermite through keys, always moving a little
-const KEYS = [ // p, x, y, z
-  [0, 0.3, 2.5, 0.6], [0.16, 0.2, 2.5, -5.2], [0.4, -0.3, 2.45, -9.2], [0.52, -0.9, 2.5, -10.3],
-  [0.64, -3.9, 2.6, -11.3], [0.78, -5.3, 2.6, -13.2], [0.87, -3.8, 2.8, -13.8], [0.94, 1.0, 3.7, -15.6], [1, 2.1, 4.0, -19.6],
+const KEYS = [ // p, x, y, z; the first is where twin.js leaves the eye
+  [0, 0, 2.2, 0], [0.13, 0, 2.2, -2.6], [0.28, 0.1, 2.4, -6.4], [0.48, -0.3, 2.45, -9.2], [0.58, -0.9, 2.5, -10.3],
+  [0.69, -3.9, 2.6, -11.3], [0.81, -5.3, 2.6, -13.2], [0.887, -3.8, 2.8, -13.8], [0.948, 1.0, 3.7, -15.6], [1, 2.1, 4.0, -19.6],
 ];
 function hermite(p, k) {
   let i = 0;
@@ -411,34 +441,76 @@ async function cathedral(mats) {
 }
 const FL_Y = 0.98;
 
+// the camera in this chapter's frame, and p as it was before the walk was lengthened by 60vh
+const late = (p) => (60 + 420 * p) / 480;
+
 export default {
   key: 'about',
   async build(ctx) {
     const { kit, look } = ctx;
-    const group = new THREE.Group();
-    const [stone, brick, far] = await Promise.all([loadSet('plaster'), loadSet('brick'), cathedral(ctx.mats)]);
+    const [stone, brick, far, world] = await Promise.all([loadSet('plaster'), loadSet('brick'), cathedral(ctx.mats), twin.build(ctx)]);
+    // twin's whole evening, exactly as it was left; everything of this chapter sits on its deck
+    const whole = new THREE.Group(), stage = new THREE.Group();
+    whole.add(world.group, stage);
+    STAGE.decompose(stage.position, stage.quaternion, stage.scale);
+    const toStage = STAGE.clone().invert();
+    const bridge = world.bridge;
+    const group = stage;
+    const eve = structuredClone(world.look(1));
     const size = new THREE.Vector2();
 
     const aim = (p, out, narrow) => {
       out.pos.set(hermite(p, 1), hermite(p, 2), hermite(p, 3));
       out.fov = narrow ? 62 : 46;
-      const open = sm(0.86, 0.94, p);
+      const open = sm(late(0.86), late(0.94), p), turn = sm(0.02, 0.3, p);
       const dx = FACE.x - out.pos.x, dz = FACE.z - out.pos.z, dist = Math.hypot(dx, dz);
       let yaw = Math.atan2(-dx, -dz);
       ctx.renderer.getSize(size);
       // the head sits right of centre, clear of the text; at the end we go straight into it
       if (!narrow) yaw += Math.atan(0.36 * Math.tan(out.fov * Math.PI / 360) * size.x / Math.max(1, size.y)) * (1 - open);
-      const ty = FACE.y - (narrow ? 3.4 : 1.35) * (1 - open);
+      yaw *= turn;
+      const ty = (out.pos.y - 0.14 * dist) * (1 - turn) + (FACE.y - (narrow ? 3.4 : 1.35) * (1 - open)) * turn;
       out.look.set(out.pos.x - Math.sin(yaw) * dist, ty, out.pos.z - Math.cos(yaw) * dist);
+      out.pos.applyMatrix4(STAGE); out.look.applyMatrix4(STAGE);
       return out;
     };
-    // the steel sheet stands square to the first view
-    const first = aim(0, { pos: new THREE.Vector3(), look: new THREE.Vector3() }, ctx.narrow);
-    const eye = new THREE.Matrix4().lookAt(first.pos, first.look, new THREE.Vector3(0, 1, 0));
-    const wall = eye.clone().setPosition(first.pos.clone().addScaledVector(first.look.clone().sub(first.pos).normalize(), 2.3));
+
+    // ---------- the parts: each lifts off whole, swirls up ahead, and breaks ----------
+    const turnQ = new THREE.Quaternion(), axis = new THREE.Vector3(), at = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+    const M4 = new THREE.Matrix4(), N4 = new THREE.Matrix4(), rr = rand(5);
+    const flight = bridge.parts.map((P) => {
+      const c = P.c.clone().applyMatrix4(toStage);
+      const dist = Math.min(1, Math.max(0, -c.z / 10.5));
+      const tl = dist * 0.17 + { deck: 0, rail: 0.035, tread: 0.09, beam: 0.12 }[P.kind] + rr() * 0.02;
+      const a = rr() * 6.28;
+      // it goes to the right of the path, above it and further on
+      const to = new THREE.Vector3(2.4 + Math.cos(a) * 2.4, 2.5 + Math.sin(a) * 1.7, c.z * 0.6 - 4.5 - rr() * 4);
+      const spin = new THREE.Vector3(rr() - 0.5, rr() - 0.5, rr() - 0.5).normalize();
+      return { c, tl, tb: tl + 0.11, to, spin, ang: 1.2 + rr() * 2, gone: false };
+    });
+    // a part's matrix in twin's frame at p (between lifting and breaking)
+    const flyMatrix = (i, p, t, out) => {
+      const f = flight[i], k = sm(f.tl, f.tb, p), c = bridge.parts[i].c;
+      const swirl = Math.sin(k * Math.PI) * 0.8;
+      at.lerpVectors(f.c, f.to, k);
+      const x = at.x - 0.6, y = at.y - 1.8;
+      at.set(0.6 + x * Math.cos(swirl) - y * Math.sin(swirl), 1.8 + x * Math.sin(swirl) + y * Math.cos(swirl), at.z).applyMatrix4(STAGE);
+      const move = at.sub(f.c.clone().applyMatrix4(STAGE));
+      turnQ.setFromAxisAngle(axis.copy(f.spin), f.ang * k);
+      // turn about its own centre, then carry it
+      out.compose(move.add(c), turnQ, one).multiply(N4.makeTranslation(-c.x, -c.y, -c.z));
+      return out.multiply(bridge.loose(i, 1, t * (1 - k), M4));
+    };
+    const sources = [];
+    const brokenM = new THREE.Matrix4();
+    bridge.parts.forEach((P, i) => {
+      flyMatrix(i, flight[i].tb, 0, brokenM).premultiply(toStage);
+      sources.push(...cut(P.slabs, brokenM, flight[i].tb));
+    });
+    const partM = new THREE.Matrix4();
 
     const maps = { tStone: { value: stone.map }, tStoneR: { value: stone.rough }, tBrick: { value: brick.map }, tNoise: { value: NOISE }, tChq: { value: chequer() } };
-    const { geo, hl, hr } = shardGeometry(wall);
+    const { geo, hl, hr } = shardGeometry(sources);
     const u = { uP: { value: 0 }, uTime: { value: 0 }, uOpen: { value: 0 }, uHL: { value: hl }, uHR: { value: hr } };
     const mats = shardMaterials(u, maps);
     const shards = new THREE.Mesh(geo, mats.front);
@@ -488,11 +560,14 @@ export default {
       m.scale.set(16 + r() * 12, 1.8, 1); m.userData.x = m.position.x; mist.push(m);
     }
 
-    group.add(kit.redLine([[0, 0.02, -3], [0, 0.02, -46]], { y: WY + 0.02 }));
+    const line = kit.redLine([[0, 0.02, -3], [0, 0.02, -46]], { y: WY + 0.02 });
+    group.add(line);
     // behind the face: ember, seen only as it opens
     const inner = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: 0x9a3310, transparent: true, opacity: 0, depthWrite: false }));
     inner.position.set(FACE.x + 0.9, FACE.y, FACE.z - 2.6); inner.scale.set(9, 11, 1);
     group.add(inner);
+    const nightly = [];
+    group.traverse((o) => { if ((o.isSprite && o !== inner) || o.isPoints) { o.userData.opacity = o.material.opacity; nightly.push(o); } });
     const end = veil();
     group.add(end.mesh);
 
@@ -506,28 +581,58 @@ export default {
     const light = structuredClone(hall);
 
     return {
-      group,
+      group: whole,
       cam: (p, out) => aim(p, out, false),
       camNarrow: (p, out) => aim(p, out, true),
       look(p) {
-        // the key light walks slowly round the head
-        light.sunAz = -118 - sm(0.45, 0.82, p) * 88;
-        return light;
+        // the key light walks slowly round the head (-90: this chapter is turned a quarter)
+        light.sunAz = -208 - sm(late(0.45), late(0.82), p) * 88;
+        const k = sm(0.04, 0.38, p);
+        return k <= 0 ? eve : look.mix(eve, light, k);
       },
       update(p, t) {
         u.uP.value = p; u.uTime.value = t;
-        const open = sm(0.87, 0.985, p);
+        // the street sinks as the water rises over it
+        const sunk = -9 * sm(0.2, 0.52, p);
+        world.group.visible = p < 0.52;
+        if (world.group.visible) {
+          world.update(1, t);
+          world.group.position.y = sunk;
+          for (let i = 0; i < flight.length; i++) {
+            const f = flight[i];
+            if (p >= f.tb) bridge.pose(i, null);
+            else if (p > f.tl || sunk) {
+              if (p > f.tl) flyMatrix(i, p, t, partM); else bridge.loose(i, 1, t, partM);
+              partM.elements[13] -= sunk;
+              bridge.pose(i, partM);
+            }
+          }
+          bridge.commit();
+        }
+        const rise = sm(0.05, 0.34, p);
+        water.visible = p > 0.05;
+        water.position.y = -5.8 + (WY + 5.8) * rise;
+        water.material.opacity = 0.86 - 0.3 * sm(0.4, 0.55, p);
+        mirror.visible = farM.visible = p > 0.3;
+        far.visible = p > 0.1;
+        const up = 22 * (1 - sm(0.1, 0.42, p));
+        far.position.y = WY - 0.05 - up; farM.position.y = WY + 0.05 + up;
+        const night = sm(0.14, 0.4, p);
+        for (let i = 0; i < nightly.length; i++) nightly[i].material.opacity = nightly[i].userData.opacity * night;
+        moon.visible = night > 0.5;
+        line.visible = p > 0.32;
+        const open = sm(late(0.87), late(0.985), p);
         u.uOpen.value = open * 1.15;
-        inner.material.opacity = sm(0.86, 0.91, p) * 0.9;
-        end.u.uK.value = sm(0.93, 0.975, p);
-        end.mesh.visible = p > 0.93;
+        inner.material.opacity = sm(late(0.86), late(0.91), p) * 0.9;
+        end.u.uK.value = sm(late(0.93), late(0.975), p);
+        end.mesh.visible = p > late(0.93);
         dust.position.set(Math.sin(t * 0.05) * 0.6, Math.sin(t * 0.08) * 0.25, 0);
         for (let i = 0; i < mist.length; i++) mist[i].position.x = mist[i].userData.x + Math.sin(t * 0.04 + i) * 1.5;
       },
       life: [
-        { type: 'drop', chance: 0.5, p: [0.3, 0.8], to: [2.0, WY, -19], area: [5, 0, 5], every: [14, 30] },
+        { type: 'drop', chance: 0.5, p: [0.39, 0.83], to: [2.0, WY, -19], area: [5, 0, 5], every: [14, 30] },
       ],
-      exit: { pos: [0, -20], heading: 0 },
+      exit: { pos: [-31, -18.9], y: 5.4, heading: Math.PI / 2 },
     };
   },
 };

@@ -2,6 +2,8 @@
 // Local layout: the east flight climbs toward -z at x = 0, the deck turns left (-x) over the tracks.
 // p = 0 stands where the photograph of b07 was taken (camera fitted to it). Beats: .15 .38 .62 .85. Proportions from src/models/twin.js.
 
+import { makeBridge, CUT } from './bridge-break.js';
+
 const DECK_Y = 5.4;
 const HALF = 1.3; // deck half width: 2.6 m
 const DZ = -18.9; // deck centre line
@@ -156,7 +158,9 @@ export default {
 
     // ---------- batching: merge by layer and material ----------
     const bins = new Map();
+    const bridge = makeBridge(); // the end that comes apart, see bridge-break.js
     const put = (layer, mat, geo) => {
+      if (bridge.take(layer + '|' + mat, geo)) return;
       const k = layer + '|' + mat;
       if (!bins.has(k)) bins.set(k, []);
       bins.get(k).push(geo);
@@ -267,23 +271,32 @@ export default {
 
     // ---------- superstructure: two deep painted plate girders, the dark fascia of b07 ----------
     const girder = (z, side) => {
-      const len = 1.3 - XEND, cx = (1.3 + XEND) / 2;
-      box('girders', 'steel', len, 0.5, 0.04, cx, DECK_Y - 0.36, z);
-      box('girders', 'steel', len, 0.04, 0.2, cx, DECK_Y - 0.09, z);
-      box('girders', 'steel', len, 0.05, 0.2, cx, DECK_Y - 0.62, z);
-      for (let x = 1.28; x >= XEND + 0.01; x -= 1.45) {
+      const span = (xa, xb) => {
+        for (const [h, d, y] of [[0.5, 0.04, -0.36], [0.04, 0.2, -0.09], [0.05, 0.2, -0.62]]) box('girders', 'steel', xb - xa, h, d, (xa + xb) / 2, DECK_Y + y, z);
+      };
+      const stiff = (x) => {
         box('girders', 'steel', 0.045, 0.48, 0.05, x, DECK_Y - 0.36, z + side * 0.04);
         for (let j = 0; j < 5; j++) {
           bolt('girders', x - 0.06, DECK_Y - 0.17 - j * 0.095, z + side * 0.02, 0, 0, side);
           bolt('girders', x + 0.06, DECK_Y - 0.17 - j * 0.095, z + side * 0.02, 0, 0, side);
         }
+      };
+      span(CUT, 1.3);
+      let x = 1.28;
+      for (; x > CUT; x -= 1.45) stiff(x);
+      for (let xb = CUT; xb > XEND + 0.01; xb -= 2.5) {
+        const xa = Math.max(XEND, xb - 2.5);
+        bridge.piece('beam', () => { span(xa, xb); for (; x > xa; x -= 1.45) stiff(x); });
       }
     };
     girder(DZ + HALF - 0.05, 1);
     girder(DZ - HALF + 0.05, -1);
 
     // ---------- cross beams and bracing ----------
-    for (let x = 1.2; x >= XEND; x -= 0.74) ibeam('crossbeams', [x, DECK_Y - 0.21, DZ - HALF + 0.06], [x, DECK_Y - 0.21, DZ + HALF - 0.06], 0.1, 0.17);
+    for (let x = 1.2; x >= XEND; x -= 0.74) {
+      const make = () => ibeam('crossbeams', [x, DECK_Y - 0.21, DZ - HALF + 0.06], [x, DECK_Y - 0.21, DZ + HALF - 0.06], 0.1, 0.17);
+      if (x < CUT) bridge.piece('beam', make); else make();
+    }
     for (let x = 1.2; x - 2.22 >= XEND; x -= 2.22) {
       beam('crossbeams', 'steel', [x, DECK_Y - 0.5, DZ - HALF + 0.1], [x - 2.22, DECK_Y - 0.5, DZ + HALF - 0.1], 0.07, 0.02);
       beam('crossbeams', 'steel', [x, DECK_Y - 0.5, DZ + HALF - 0.1], [x - 2.22, DECK_Y - 0.5, DZ - HALF + 0.1], 0.07, 0.02);
@@ -296,7 +309,7 @@ export default {
     frame(FAR[0], FAR[1], FZ2, FZ1, MID - 0.14);
 
     // ---------- stairs: chequer treads with bright nosings on plate stringers ----------
-    const flight = (xa, xb, za, ya, zb, yb, n = 15) => {
+    const flight = (xa, xb, za, ya, zb, yb, loose = false, n = 15) => {
       const rise = (yb - ya) / n, go = (zb - za) / n;
       const up = rise > 0;
       // the nosing faces the side the flight is climbed from
@@ -306,10 +319,13 @@ export default {
         const z = za + go * (up ? i - 0.5 : i + 0.5);
         const w = xb - xa - 0.1, x = (xa + xb) / 2;
         const front = z + face * Math.abs(go) * 0.5;
-        box('stairs', 'plate', w, 0.035, Math.abs(go) * 0.92, x, y - 0.018, z);
-        box('stairs', 'nosing', w, 0.042, 0.045, x, y - 0.019, front);
-        box('stairs', 'steel', w, 0.07, 0.014, x, y - 0.065, front);
-        for (const sx of [xa + 0.075, xb - 0.075]) bolt('stairs', sx, y - 0.07, front + face * 0.007, 0, 0, face);
+        const tread = () => {
+          box('stairs', 'plate', w, 0.035, Math.abs(go) * 0.92, x, y - 0.018, z);
+          box('stairs', 'nosing', w, 0.042, 0.045, x, y - 0.019, front);
+          box('stairs', 'steel', w, 0.07, 0.014, x, y - 0.065, front);
+          for (const sx of [xa + 0.075, xb - 0.075]) bolt('stairs', sx, y - 0.07, front + face * 0.007, 0, 0, face);
+        };
+        if (loose) bridge.piece('tread', tread); else tread();
       }
       for (const [x, s] of [[xa + 0.025, -1], [xb - 0.025, 1]]) {
         beam('stairs', 'steel', [x, ya - 0.14, za], [x, yb - 0.14, zb], 0.045, 0.36);
@@ -326,13 +342,18 @@ export default {
     landing(-SW, SW, Z2, Z1, MID);
     // far end dog-leg: down away, half turn, back to the ground
     const fa = [FAR[0], -19.55], fb = [-19.45, FAR[1]];
-    flight(fa[0], fa[1], DZ - HALF, DECK_Y, FZ1, MID);
+    flight(fa[0], fa[1], DZ - HALF, DECK_Y, FZ1, MID, true);
     landing(FAR[0], FAR[1], FZ2, FZ1, MID);
     flight(fb[0], fb[1], FZ1, MID, DZ - HALF, 0.02);
 
     // ---------- railings: posts, handrail, close vertical bars over a fine mesh ----------
     const meshPanels = [];
-    const run = (a, b) => {
+    const post = (p) => {
+      box('rails', 'steel', 0.065, RH, 0.065, p[0], p[1] + RH / 2, p[2]);
+      box('rails', 'steel', 0.13, 0.016, 0.13, p[0], p[1] + 0.01, p[2]);
+      for (const d of [-0.042, 0.042]) bolt('rails', p[0] + d, p[1] + 0.018, p[2] + d, 0, 1, 0);
+    };
+    const run = (a, b, posted = true) => {
       const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
       const at = (t, dy) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t) + dy, lerp(a[2], b[2], t)];
       beam('rails', 'steel', at(0, RH), at(1, RH), 0.07, 0.026);
@@ -340,12 +361,7 @@ export default {
       beam('rails', 'steel', at(0, RH - 0.17), at(1, RH - 0.17), 0.03, 0.035);
       beam('rails', 'steel', at(0, 0.11), at(1, 0.11), 0.03, 0.045);
       const posts = Math.max(1, Math.round(len / 1.45));
-      for (let i = 0; i <= posts; i++) {
-        const p = at(i / posts, 0);
-        box('rails', 'steel', 0.065, RH, 0.065, p[0], p[1] + RH / 2, p[2]);
-        box('rails', 'steel', 0.13, 0.016, 0.13, p[0], p[1] + 0.01, p[2]);
-        for (const d of [-0.042, 0.042]) bolt('rails', p[0] + d, p[1] + 0.018, p[2] + d, 0, 1, 0);
-      }
+      if (posted) for (let i = 0; i <= posts; i++) post(at(i / posts, 0));
       const n = Math.round(len / 0.125);
       for (let i = 1; i < n; i++) beam('rails', 'steel', at(i / n, 0.11), at(i / n, RH - 0.17), 0.018, 0.018);
       const g = new THREE.BufferGeometry();
@@ -354,11 +370,18 @@ export default {
       const u = len * 9, v = (RH - 0.28) * 9;
       g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, u, 0, u, v, 0, 0, u, v, 0, v], 2));
       g.computeVertexNormals();
-      meshPanels.push(g);
+      if (!bridge.take('rails|mesh', g)) meshPanels.push(g);
     };
     const zn = DZ + HALF - 0.04, zf = DZ - HALF + 0.04;
-    run([-SW - 0.02, DECK_Y, zn], [XEND, DECK_Y, zn]);
-    run([1.28, DECK_Y, zf], [FAR[1], DECK_Y, zf]);
+    run([-SW - 0.02, DECK_Y, zn], [CUT, DECK_Y, zn]);
+    run([1.28, DECK_Y, zf], [CUT, DECK_Y, zf]);
+    for (const [z, end, n] of [[zn, XEND, 7], [zf, FAR[1], 5]]) {
+      for (let i = 0; i < n; i++) {
+        const xa = lerp(CUT, end, i / n), xb = lerp(CUT, end, (i + 1) / n);
+        bridge.piece('rail', () => run([xa, DECK_Y, z], [xb, DECK_Y, z], false));
+        bridge.piece('rail', () => post([xb, DECK_Y, z]));
+      }
+    }
     run([1.28, DECK_Y, zn], [1.28, DECK_Y, zf]);
     for (const x of [-SW + 0.01, SW - 0.01]) {
       run([x, 0.02, Z0], [x, MID, Z1]);
@@ -410,6 +433,18 @@ export default {
       const x2 = Math.max(XEND, x - 1.115);
       for (const zc of [-0.63, 0.63]) plates.push({ x: (x + x2) / 2, w: x - x2 - 0.012, z: DZ + zc, r: rnd(), r2: rnd() });
     }
+    for (let i = plates.length - 1; i >= 0; i--) {
+      const a = plates[i];
+      if (a.x >= CUT) continue;
+      bridge.piece('deck', () => box('deck', 'plate', a.w, 0.045, 1.248, a.x, DECK_Y - 0.022, a.z));
+      plates.splice(i, 1);
+    }
+    bridge.build((k) => (k === 'rails|mesh' ? parapetMat : layerMat.get(k)), (k, mesh) => {
+      mesh.castShadow = !/bolt|mesh/.test(k);
+      mesh.receiveShadow = true;
+      layers[k.split('|')[0]].group.add(mesh);
+    });
+    const poseM = new THREE.Matrix4();
     const plateMesh = new THREE.InstancedMesh(boxGeo(1, 0.045, 1.248, 2.4), layerMat.get('deck|plate'), plates.length);
     plateMesh.castShadow = plateMesh.receiveShadow = true;
     plateMesh.frustumCulled = false;
@@ -419,6 +454,8 @@ export default {
     const setPlates = (loose, t) => {
       if (loose === 0 && lastLoose === 0) return;
       lastLoose = loose;
+      for (let i = 0; i < bridge.parts.length; i++) bridge.pose(i, bridge.loose(i, loose, t, poseM));
+      bridge.commit();
       for (let i = 0; i < plates.length; i++) {
         const a = plates[i];
         const near = sm(-12, XEND, a.x) * loose;
@@ -1231,7 +1268,8 @@ export default {
       [0.76, [5.5, 8.6, -3], [-11, 3.6, -22], 47],
       [0.83, [-7.4, 7.75, -18.35], [-11.6, 4.3, -33], 52],
       [0.89, [-8.1, 7.7, -18.45], [-12, 4.4, -32], 52],
-      [1, [-9.3, 7.5, -18.6], [-12.6, 4.9, -29], 50],
+      [0.94, [-9.6, 7.65, -18.65], [-18, 5.3, -26], 50],
+      [1, [CUT, DECK_Y + 2.2, DZ], [CUT - 10, DECK_Y + 0.8, DZ], 46],
     ];
     const comp = (i, j) => curve(K.map((k) => [k[0], k[i][j]]));
     const posC = [comp(1, 0), comp(1, 1), comp(1, 2)];
@@ -1253,27 +1291,8 @@ export default {
       out.look.x = out.pos.x + dx * Math.cos(turn) + dz * Math.sin(turn);
       out.look.z = out.pos.z + dz * Math.cos(turn) - dx * Math.sin(turn);
       out.look.y -= out.look.distanceTo(out.pos) * 0.17 * wide;
+      out.fov = lerp(out.fov, 62, sm(0.9, 1, p));
       return out;
-    };
-
-    // the last move: one deck plate comes up to the lens until there is only dark steel
-    const lid = new THREE.Mesh(boxGeo(2.3, 0.05, 1.7, 2.4), std({ color: 0x33383a, map: paint, roughness: 0.5, roughnessMap: wet, metalness: 0.7, normalMap: chequerNormal }));
-    group.add(lid);
-    const flat = new THREE.Quaternion(), facing = new THREE.Quaternion(), from = V(-11.6, DECK_Y + 0.01, DZ), to = V(0, 0, 0);
-    const placeLid = (p) => {
-      const k = sm(0.915, 0.995, p);
-      lid.visible = k > 0;
-      if (!lid.visible) return;
-      (ctx.narrow ? camNarrow : cam)(p, view);
-      vf.copy(view.look).sub(view.pos).normalize();
-      vr.crossVectors(vf, up0).normalize();
-      vu.crossVectors(vr, vf);
-      // its top face (+y) looks back at the camera
-      facing.setFromRotationMatrix(tlBasis.makeBasis(vr, rel.copy(vf).negate(), end.copy(vu).negate()));
-      to.copy(view.pos).addScaledVector(vf, 0.62);
-      lid.position.lerpVectors(from, to, k);
-      lid.position.y += Math.sin(k * Math.PI) * 0.5;
-      lid.quaternion.slerpQuaternions(flat, facing, sm(0, 0.9, k));
     };
 
     // ---------- update ----------
@@ -1318,7 +1337,6 @@ export default {
 
       const tk = sm(0.57, 0.59, p) * (1 - sm(0.735, 0.755, p));
       tl.visible = tk > 0.01;
-      placeLid(p);
       if (tl.visible) placeTL(p);
       tlMat.opacity = tk; playMat.opacity = tk * 0.9;
       const prog = Math.min(7.999, Math.max(0, (p - T0) / TS));
@@ -1356,17 +1374,20 @@ export default {
       hemiSky: [0.85, 0.83, 0.82], hemiGround: [0.34, 0.29, 0.25], hemiInt: 1.15, envInt: 0.5, glow: 0.06,
       shadowTint: [0.008, 0.006, 0.006], mono: [1.06, 1.0, 0.93], monoAmt: 0.24, contrast: 0.34, exposure: 1.16,
     };
+    const EVENING = { ...P.evening, sunAz: 35, sunEl: 16, fogColor: [0.62, 0.48, 0.42], fogDensity: 0.0045 };
     const lookState = (p) => {
       // past the photograph's viewpoint the air clears by a third
       const clear = sm(0.1, 0.3, p);
-      const state = ctx.look.mix(B07, 'dense', sm(0.92, 1, p));
-      state.fogDensity *= 1 - 0.34 * clear * (1 - sm(0.92, 1, p));
-      state.mist *= 1 - 0.34 * clear * (1 - sm(0.92, 1, p));
+      // towards the end the day turns to a golden evening; about.js takes it from there
+      const dusk = sm(0.86, 1, p);
+      const state = ctx.look.mix(B07, EVENING, dusk);
+      state.fogDensity *= 1 - 0.34 * clear * (1 - dusk);
+      state.mist *= 1 - 0.34 * clear * (1 - dusk);
       return state;
     };
 
     return {
-      group, cam, camNarrow, look: lookState, update,
+      group, cam, camNarrow, look: lookState, update, bridge,
       // the walk ends on the deck, DECK_Y above this chapter's floor
       exit: { pos: [XEND, DZ], y: DECK_Y, heading: Math.PI / 2 },
       life: [

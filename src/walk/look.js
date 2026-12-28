@@ -219,7 +219,8 @@ export function createLook({ renderer, scene, camera, quality = 'high' }) {
   const qs = new THREE.Scene(); qs.add(quad);
   const qc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const draw = (mat, to) => { quad.material = mat; renderer.setRenderTarget(to); renderer.render(qs, qc); };
-  const main = target({ depthBuffer: true, samples: high ? 2 : 0 });
+  // no multisampling (a third of the frame time on a dense screen): edges are smoothed in the final pass
+  const main = target({ depthBuffer: true });
   main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
   const vol = target(), volB = target(), soft = target();
   const bloom = Array.from({ length: high ? 5 : 4 }, () => target());
@@ -293,16 +294,32 @@ export function createLook({ renderer, scene, camera, quality = 'high' }) {
 
   const comp = {
     uMain: { value: main.texture }, uVol: { value: volB.texture }, uAO: { value: 1 }, uDepth: { value: main.depthTexture }, uBloom: { value: bloom[0].texture },
-    uSoft: { value: soft.texture }, uVpx: { value: new THREE.Vector2() }, uNear: { value: 0.1 }, uFar: { value: 500 },
+    uSoft: { value: soft.texture }, uPx: { value: new THREE.Vector2() }, uVpx: { value: new THREE.Vector2() }, uNear: { value: 0.1 }, uFar: { value: 500 },
     uTime: { value: 0 }, uExp: { value: 1 }, uBloomK: { value: 0.1 }, uTint: { value: new THREE.Vector3() }, uMono: { value: new THREE.Vector3(1, 1, 1) },
     uMonoAmt: { value: 0 }, uCon: { value: 0.25 }, uGrain: { value: 0.03 }, uVig: { value: 0.4 },
   };
   const compMat = pass(`
     uniform sampler2D uMain,uVol,uDepth,uBloom,uSoft; uniform vec2 uVpx; uniform float uAO,uNear,uFar,uTime,uExp,uBloomK,uMonoAmt,uCon,uGrain,uVig;
-    uniform vec3 uTint,uMono; varying vec2 v;
+    uniform vec3 uTint,uMono; uniform vec2 uPx; varying vec2 v;
     float lin(float z){ return uNear*uFar/(uFar-z*(uFar-uNear)); }
+    float lum(vec3 c){ float l=dot(c,vec3(.299,.587,.114))*uExp; return sqrt(l/(1.+l)); }
+    // FXAA: blur along an edge, never across it
+    vec3 smoothEdges(){
+      vec3 m=texture2D(uMain,v).rgb;
+      float M=lum(m), a=lum(texture2D(uMain,v+vec2(-.5,-.5)*uPx).rgb), b=lum(texture2D(uMain,v+vec2(.5,-.5)*uPx).rgb),
+        c=lum(texture2D(uMain,v+vec2(-.5,.5)*uPx).rgb), d=lum(texture2D(uMain,v+vec2(.5,.5)*uPx).rgb);
+      float lo=min(M,min(min(a,b),min(c,d))), hi=max(M,max(max(a,b),max(c,d)));
+      if(hi-lo<max(.03,hi*.1)) return m;
+      vec2 dir=vec2((c+d)-(a+b), (a+c)-(b+d));
+      float k=1./(min(abs(dir.x),abs(dir.y))+max((a+b+c+d)*.03,.008));
+      dir=clamp(dir*k,-6.,6.)*uPx;
+      vec3 n=.5*(texture2D(uMain,v-dir/6.).rgb+texture2D(uMain,v+dir/6.).rgb);
+      vec3 w=.5*n+.25*(texture2D(uMain,v-dir*.5).rgb+texture2D(uMain,v+dir*.5).rgb);
+      float L=lum(w);
+      return (L<lo||L>hi)?n:w;
+    }
     void main(){
-      vec3 c=texture2D(uMain,v).rgb;
+      vec3 c=smoothEdges();
       float z=texture2D(uDepth,v).r, d=lin(z);
       c=mix(c,texture2D(uSoft,v).rgb, smoothstep(24.,80.,d)*step(z,.99999)*.5);
       vec4 a=vec4(0.); float ws=0.;
@@ -338,6 +355,7 @@ export function createLook({ renderer, scene, camera, quality = 'high' }) {
     if (w === cw && h === ch) return;
     cw = w; ch = h;
     main.setSize(w, h);
+    comp.uPx.value.set(1 / w, 1 / h);
     const vw = Math.max(2, Math.round(Math.min(w / 2, high ? 600 : 360))), vh = Math.max(2, Math.round(vw * h / w));
     vol.setSize(vw, vh); volB.setSize(vw, vh); air.uPx.value.set(1 / vw, 1 / vh); blurU.px.value.set(1 / vw, 1 / vh); comp.uVpx.value.set(1 / vw, 1 / vh);
     soft.setSize(w >> 1, h >> 1);

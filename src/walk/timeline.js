@@ -11,9 +11,9 @@ export const TABLE = [
   { id: 'project-babylon', key: 'babylon', p0: 0, p1: 1, vh: 420, beats: tri },
   { id: 'technical', key: 'technical', p0: 0, p1: 1, vh: 300, beats: [0.2, 0.5, 0.8] },
   { id: 'project-hiraeth', key: 'hiraeth', p0: 0, p1: 1, vh: 380, beats: [0.18, 0.5, 0.8] },
-  { id: 'visual', key: 'visual', p0: 0, p1: 1, vh: 480, beats: [0.1, 0.26, 0.42, 0.58, 0.74, 0.9] },
+  { id: 'visual', key: 'visual', p0: 0, p1: 1, vh: 360, beats: [0.1, 0.26, 0.42, 0.58, 0.74, 0.9] },
   { id: 'project-twin', key: 'twin', p0: 0, p1: 1, vh: 460, beats: [0.15, 0.38, 0.62, 0.85] },
-  { id: 'about', key: 'about', p0: 0, p1: 1, vh: 420, beats: [0.16, 0.4, 0.64, 0.86] },
+  { id: 'about', key: 'about', p0: 0, p1: 1, vh: 480, beats: [0.265, 0.475, 0.685, 0.878] },
   { id: 'contact', key: 'contact', p0: 0, p1: 1, vh: 200, beats: [0.4, 1] },
 ];
 // overlap of two chapters, of the screen height, centred on their border: a plain fade holds bare

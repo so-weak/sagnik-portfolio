@@ -11,7 +11,7 @@ const END = -66;
 const BAYS = [[-6, -13, 'stair'], [-13, -20, 'room'], ...Array.from({ length: 7 }, (_, i) => [-36 - i * 30 / 7, -36 - (i + 1) * 30 / 7, 'room'])];
 const Z0 = 15; // the hall starts here, five metres short of the core
 const ROOM = -36 - 15 / 7; // middle of the room with the picture
-const JX = -4.2, JZ = -27; // the brass screen in the healing core
+const JX = -4.3, JZ = -26.1; // the brass screen in the healing core
 
 const sm = THREE.MathUtils.smoothstep;
 // the straight b04 section unfolds into the Z shaped plan of b05 as it comes apart
@@ -650,7 +650,8 @@ export default {
       [0.74, 36, 6.4, -50, 2, 2.6, -26, 40],
       [0.86, 33, 5.6, -53, 2, 2.4, -27, 40],
       [0.915, 17, 2.7, JZ, JX, 2.0, JZ, 46],
-      [0.955, 3.6, 2.1, JZ, JX, 2.0, JZ, 50],
+      [0.94, 8, 2.15, JZ + 2.1, JX, 2.0, JZ, 48],
+      [0.966, 1.2, 2.0, JZ + 0.8, JX, 2.0, JZ, 50],
       [1, JX + JALI.dist, JALI.y, JZ, JX, JALI.y, JZ, 50],
     ];
     const posPath = kit.path(keys.map((k) => [k[0], k[1], k[2], k[3] + Z0]));

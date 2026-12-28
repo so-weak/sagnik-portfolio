@@ -30,6 +30,7 @@ export async function startEngine({ canvas, keys, loaders, createLook, createMat
     canvas.style.transition = 'opacity 1.2s ease';
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.info.autoReset = false;
 
@@ -101,24 +102,43 @@ export async function startEngine({ canvas, keys, loaders, createLook, createMat
     };
 
     // compile and upload everything while the chapter is still out of sight
-    async function warm(slot) {
+    function warmAt(slot, p) {
       const prevRT = renderer.getRenderTarget();
-      const set = () => {
-        only(slot);
-        pose(slot, 0);
-        look.apply(lookState(slot, 0), 0);
-        renderer.setRenderTarget(warmTarget);
-      };
-      set();
+      only(slot);
+      if (slot.ch.update) slot.ch.update(p, time);
+      pose(slot, p);
+      look.apply(lookState(slot, p), 0);
+      renderer.setRenderTarget(warmTarget);
+      // creatures and weather too, so their first appearance costs nothing
+      const hidden = [];
+      slot.living.group.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+      renderer.shadowMap.needsUpdate = true;
+      renderer.render(scene, camera); // geometry, textures and shadow materials
+      for (const o of hidden) o.visible = false;
+      renderer.setRenderTarget(prevRT);
+      lastDrawn = null;
+    }
+    const pause = () => new Promise((r) => setTimeout(r, 24));
+    async function warm(slot) {
+      slot.living.life.attach?.(slot.ch.group);
+      only(slot);
+      pose(slot, 0);
+      look.apply(lookState(slot, 0), 0);
+      const prevRT = renderer.getRenderTarget();
+      renderer.setRenderTarget(warmTarget);
       const job = renderer.compileAsync(scene, camera);
       renderer.setRenderTarget(prevRT);
       await Promise.race([job, new Promise((r) => setTimeout(r, 4000))]);
       slot.ch.group.traverse((o) => {
         for (const m of [].concat(o.material || [])) for (const k of ['map', 'normalMap', 'roughnessMap', 'emissiveMap', 'alphaMap']) if (m[k] && m[k].image) renderer.initTexture(m[k]);
       });
-      set();
-      renderer.render(scene, camera); // geometry and shadow materials
-      renderer.setRenderTarget(prevRT);
+      warmAt(slot, 0);
+    }
+    async function warmRest(slot) {
+      for (const p of [0.2, 0.4, 0.6, 0.8, 1]) {
+        await pause();
+        try { warmAt(slot, p); } catch (e) { console.warn(e); }
+      }
     }
 
     async function buildSlot(slot) {
@@ -151,6 +171,7 @@ export async function startEngine({ canvas, keys, loaders, createLook, createMat
       dirty = true;
     }
 
+
     // build where the visitor is first, then outwards from there (chapters do not depend on each other)
     let focus = 0, reach = 0, building = null;
     function pick() {
@@ -162,7 +183,7 @@ export async function startEngine({ canvas, keys, loaders, createLook, createMat
       if (!building && pick()) building = (async () => {
         for (let next; (next = pick());) {
           await buildSlot(next);
-          await new Promise((r) => setTimeout(r, 0));
+          await warmRest(next);
         }
         building = null;
       })();
@@ -198,7 +219,7 @@ export async function startEngine({ canvas, keys, loaders, createLook, createMat
 
     // ---------- one chapter, complete: camera, visibility, light, shadows, reflection ----------
     const v = new THREE.Vector3();
-    let time = 0, lifeTime = 0;
+    let time = 0, lifeTime = 0, tick = 0, lastDrawn = null;
     function renderChapter(slot, p, dt, out) {
       only(slot);
       pose(slot, p);
@@ -217,7 +238,11 @@ export async function startEngine({ canvas, keys, loaders, createLook, createMat
         const y = f.getWorldPosition(v).y + f.userData.reflectY;
         if (y < camera.position.y && y > best) { best = y; floorY = y; }
       }
-      kit.beginFrame(floorY);
+      // a moving walk redraws shadows and reflection every other frame; stills and cuts always
+      const keep = dt > 0 && lastDrawn === slot && (tick & 1) === 0;
+      lastDrawn = slot;
+      renderer.shadowMap.needsUpdate = !keep;
+      kit.beginFrame(floorY, keep);
       look.render(dt, out);
     }
 
@@ -274,6 +299,7 @@ export async function startEngine({ canvas, keys, loaders, createLook, createMat
       // the pictures change only in the middle of the overlap, where both cameras are at rest
       const k = !b ? 0 : THREE.MathUtils.clamp(frame.type === 'fade' ? (u - 0.42) / 0.16 : (u - 0.2) / 0.6, 0, 1);
       const second = b && k >= 0.5;
+      tick++;
       renderer.info.reset();
       // events belong to the chapter that fills most of the frame
       if (!b) alive(a, pa, dt, true);
@@ -297,20 +323,18 @@ export async function startEngine({ canvas, keys, loaders, createLook, createMat
     }
 
     // ---------- size ----------
-    let dprCap = Math.min(devicePixelRatio || 1, 2), dpr = dprCap;
-    // two pictures at once: fewer pixels for the length of a cut on dense screens only
-    let cutting = false;
-    const shownDpr = () => (cutting && dpr >= 1.5 ? dpr - 0.5 : dpr);
+    // never above 1.5, and lowered at most once, by the test drive before the first picture
+    let dprCap = Math.min(devicePixelRatio || 1, 1.5), dpr = dprCap;
     function resize() {
       W = canvas.clientWidth || innerWidth; H = canvas.clientHeight || innerHeight;
-      dprCap = Math.min(devicePixelRatio || 1, 2);
+      dprCap = Math.min(devicePixelRatio || 1, 1.5);
       dpr = Math.min(dpr, dprCap);
-      renderer.setPixelRatio(shownDpr());
+      renderer.setPixelRatio(dpr);
       renderer.setSize(W, H, false);
       camera.aspect = W / H;
       portrait = camera.aspect < 0.85;
       camera.updateProjectionMatrix();
-      look.resize(W, H, shownDpr());
+      look.resize(W, H, dpr);
       if (tl) tl.measure();
       dirty = true;
     }
@@ -343,15 +367,33 @@ export async function startEngine({ canvas, keys, loaders, createLook, createMat
       dispatchEvent(new CustomEvent('plan:tick', { detail: { scroll, chapter: at.sec.key, p: at.p } }));
     }
 
-    // fewer pixels before anything else is given up (ambient occlusion stays)
-    let last = performance.now(), slow = 16, frames = 0, lowered = false, held = null;
-    function adapt(ms) {
-      if (ms > 200 || cutting) return;
-      slow += (ms - slow) * 0.05;
-      if (++frames < 90) return;
-      const floor = quality === 'low' ? 0.8 : 1;
-      if (slow > 21 && dpr > floor) { dpr = Math.max(floor, dpr - 0.25); frames = 0; slow = 16; lowered = true; resize(); }
-      else if (!lowered && slow < 17.5 && dpr < dprCap && frames > 240) { dpr = Math.min(dprCap, dpr + 0.25); frames = 0; resize(); }
+    let last = performance.now(), held = null, tuned = false;
+    // the first cut would otherwise allocate its targets and compile its shaders under the visitor
+    function warmCut() {
+      makePictures();
+      blendU.tA.value = side(0, frame.a, frame.pa, 0);
+      blendU.tB.value = side(1, frame.a, frame.pa, 0);
+      renderer.setRenderTarget(null);
+      renderer.render(blendScene, flat);
+    }
+    // draw the first view a few times out of sight and keep the largest ratio that holds 60 fps
+    function tune() {
+      tuned = true;
+      const gl2 = renderer.getContext(), one = new Uint8Array(4);
+      const floor = Math.min(dprCap, quality === 'low' ? 0.85 : 1);
+      for (;;) {
+        const times = [];
+        for (let i = 0; i < 9; i++) {
+          const t0 = performance.now();
+          draw(0);
+          gl2.readPixels(0, 0, 1, 1, gl2.RGBA, gl2.UNSIGNED_BYTE, one);
+          if (i > 3) times.push(performance.now() - t0);
+        }
+        times.sort((x, y) => x - y);
+        if (times[1] <= 15 || dpr <= floor) return warmCut();
+        dpr = Math.max(floor, dpr - 0.25);
+        resize();
+      }
     }
 
     let shown = false;
@@ -380,9 +422,6 @@ export async function startEngine({ canvas, keys, loaders, createLook, createMat
         frame.a = slotOf(key); frame.b = null; frame.u = 0;
         frame.pa = !c ? at.p : key === c.from ? c.pFrom : c.pTo;
       }
-      const edge = frame.type === 'fade' ? 0.42 : 0.2;
-      const want = !!frame.b && frame.u > edge && frame.u < 1 - edge;
-      if (want !== cutting) { cutting = want; if (dpr >= 1.5) resize(); }
       return true;
     }
 
@@ -406,6 +445,7 @@ export async function startEngine({ canvas, keys, loaders, createLook, createMat
       // a far jump waits for its own chapter rather than showing the far side of a cut
       if (lookReady && (!jumped || ready(here.key)) && compose(here)) {
         if (jumped) { jumped = false; blink(); }
+        if (!tuned) tune();
         draw(dt);
         dirty = false;
         reveal();
@@ -423,7 +463,6 @@ export async function startEngine({ canvas, keys, loaders, createLook, createMat
       const dt = Math.min(0.05, ms / 1000);
       if (!reduce.matches) { time += dt; lifeTime += dt; }
       step(dt);
-      adapt(ms);
     }
     reduce.addEventListener?.('change', () => { dirty = true; });
 
@@ -453,6 +492,7 @@ export async function startEngine({ canvas, keys, loaders, createLook, createMat
       if (lifeParam === 'off') time = lifeTime = 1;
       canvas.style.transition = 'none';
       await look.ready;
+      if (!tuned) { draw(0); tune(); }
       // twice: textures and the reflection settle on the second
       draw(0); await new Promise((r) => setTimeout(r, 60)); draw(0);
       // with life asked for, let a few seconds of it happen before the picture is taken
