@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+.app.js.tmp
+# working notes and old previews stay on this computer
+docs/
+preview/
+preview-v1/
+src/preview/
+src/preview-v1/

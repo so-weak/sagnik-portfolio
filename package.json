@@ -1,0 +1,17 @@
+{
+  "name": "sagnik-majumder-portfolio",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "shot": "node tools/shot.mjs",
+    "site": "node tools/site.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "playwright": "^1.55.0",
+    "three": "~0.188.0"
+  }
+}
