@@ -429,8 +429,16 @@ export default {
           eye.y = Math.max(2.3, pl.at.y + 0.5);
           aim = pl.at.clone(); aim.y -= d * 0.24;
         }
+        // on a wide screen the hanging picture is seen from further left, so its title has bare court behind it
+        if (!narrow && k === 3) for (const v of [eye = eye.clone(), aim]) v.addScaledVector(pl.right, -0.75);
         pos.push([p, eye.x, eye.y, eye.z]); to.push([p, aim.x, aim.y, aim.z]);
-        const x = Math.max(-4.6, pl.at.x - pl.w / 2 - 1.0), z = pl.at.z - 0.2;
+        if (!narrow && k === 3) { // and the walk lingers while the title is up
+          const stay = eye.clone().addScaledVector(pl.fwd, 0.3), on = aim.clone().addScaledVector(pl.fwd, 0.3);
+          pos.push([p + 0.045, stay.x, stay.y, stay.z]); to.push([p + 0.045, on.x, on.y, on.z]);
+        }
+        // past the screens that hold the second picture, not through one: they would fill the text's side
+        const aside = !narrow && k === 1 ? 2.3 : 1.0;
+        const x = Math.max(-4.6, pl.at.x - pl.w / 2 - aside), z = pl.at.z - 0.2;
         const next = BEATS[k + 1] ?? 0.99;
         if (k < 5) { pos.push([(p + next) / 2, x, 2.05, z]); to.push([(p + next) / 2, lerp(x, EYES[k + 1].x, 0.7), 1.8, z - 7]); }
         else { pos.push([0.945, Math.min(-0.6, x), 2.05, z]); to.push([0.945, 0, 2, DOOR - 4]); }
