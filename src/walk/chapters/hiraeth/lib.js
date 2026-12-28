@@ -1,5 +1,6 @@
 // Builders shared by the Hiraeth and visualisation chapters.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // spec: key -> [sharedName | null, tint, material properties]. Always our own copy.
 export async function materials(mats, spec) {
@@ -190,40 +191,111 @@ export const pictureState = (P) => ({ ...P.daylight, shaft: 0, bloom: 0.08, bloo
 
 // ---------- the brass jali both chapters meet at: one pattern, one scale, one light ----------
 export const JALI = { tile: 1.2, w: 6.4, h: 4.4, y: 2.0, dist: 3.2 };
-export function jaliMaterial() {
-  const map = canvasTex(512, 512, (g, s) => {
+// the pattern of one tile as bars [x0, y0, x1, y1, width]; the far edges are the neighbour's
+const BARS = (() => {
+  const out = [];
+  const line = (w, ...pts) => { for (let i = 1; i < pts.length; i++) out.push([...pts[i - 1], ...pts[i], w]); };
+  line(46, [0, 0], [1, 0]); line(46, [0, 0], [0, 1]);
+  line(20, [0, 0], [1, 1]); line(20, [1, 0], [0, 1]);
+  line(30, [0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5], [0.5, 0]);
+  line(20, [0.5, 0.24], [0.76, 0.5], [0.5, 0.76], [0.24, 0.5], [0.5, 0.24]);
+  line(14, [0.25, 0], [0.25, 0.25], [0, 0.25]); line(14, [0.75, 0], [0.75, 0.25], [1, 0.25]);
+  line(14, [0.25, 1], [0.25, 0.75], [0, 0.75]); line(14, [0.75, 1], [0.75, 0.75], [1, 0.75]);
+  return out.map(([a, b, c, d, w]) => [a, b, c, d, w / 512]);
+})();
+
+// what polished metal and glass see: a warm evening sky, the low sun, the screen and the lit rooms
+let surroundings = null;
+export function courtEnv(renderer) {
+  if (surroundings) return surroundings;
+  const scene = new THREE.Scene();
+  const sky = new THREE.SphereGeometry(40, 48, 32);
+  const p = sky.attributes.position, col = [], c = new THREE.Color();
+  const stops = [[-1, 0x2a1d12], [-0.15, 0x8a6a45], [0, 0xf0c690], [0.18, 0xd9c6ac], [0.6, 0x6f86ad], [1, 0x3d5580]].map(([y, h]) => [y, new THREE.Color(h)]);
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i) / 40;
+    let k = 1; while (k < stops.length - 1 && y > stops[k][0]) k++;
+    c.copy(stops[k - 1][1]).lerp(stops[k][1], THREE.MathUtils.clamp((y - stops[k - 1][0]) / (stops[k][0] - stops[k - 1][0]), 0, 1));
+    col.push(c.r, c.g, c.b);
+  }
+  sky.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  scene.add(new THREE.Mesh(sky, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+  const card = (hex, k, w, h, x, y, z) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k), side: THREE.DoubleSide }));
+    m.position.set(x, y, z); m.lookAt(0, 0, 0); scene.add(m);
+  };
+  card(0xffb45a, 30, 4, 4, -28, 15, -9); // the sun, low on the left
+  for (let z = -30; z <= 30; z += 6) card(0x3b2a12, 1, 2.2, 9, -20, 1, z);
+  for (let z = -24; z <= 24; z += 8) card(0xffc474, 2.2, 3, 6, 22, 1, z);
+  card(0xfff1d8, 2.5, 30, 3, 4, 6, 30);
+  const gen = new THREE.PMREMGenerator(renderer);
+  const out = gen.fromScene(scene, 0.015).texture;
+  gen.dispose();
+  return (surroundings = out);
+}
+
+// aged brass; turn = how far the chapter's view is turned from the courtyard's
+export function jaliMaterial(renderer, turn = 0) {
+  const R = (() => { let a = 7; return () => ((a = (a * 16807) % 2147483647) / 2147483647); })();
+  const blotches = (base, tones, n) => (g, s) => {
+    g.fillStyle = base; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < n; i++) {
+      const x = R() * s, y = R() * s, r = 3 + R() * R() * 60, t = tones[i % tones.length];
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, `rgba(${t},${0.12 + R() * 0.3})`); gr.addColorStop(1, `rgba(${t},0)`);
+      g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    for (let i = 0; i < 2500; i++) { g.fillStyle = `rgba(${tones[i % tones.length]},${R() * 0.25})`; g.fillRect(R() * s, R() * s, 1 + R() * 2, 1); }
+  };
+  const map = canvasTex(512, 512, blotches('#a58a5c', ['92,70,40', '196,172,120', '80,82,60', '120,96,62'], 700), { repeat: true });
+  const rough = canvasTex(512, 512, blotches('#bcbcbc', ['255,255,255', '90,90,90'], 600), { srgb: false, repeat: true });
+  const m = new THREE.MeshStandardMaterial({ map, roughnessMap: rough, roughness: 0.42, metalness: 0.95, emissive: 0x0d0802, envMap: courtEnv(renderer), envMapIntensity: 1.25 });
+  m.envMapRotation.y = turn;
+  m.userData.mask = canvasTex(512, 512, (g, s) => {
     g.fillStyle = '#000'; g.fillRect(0, 0, s, s);
     g.strokeStyle = '#fff'; g.lineCap = 'square';
-    const line = (w, ...pts) => { g.lineWidth = w; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x * s, y * s) : g.moveTo(x * s, y * s))); g.stroke(); };
-    line(46, [0, 0], [1, 0], [1, 1], [0, 1], [0, 0]);
-    line(20, [0, 0], [1, 1]); line(20, [1, 0], [0, 1]);
-    line(30, [0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5], [0.5, 0]);
-    line(20, [0.5, 0.24], [0.76, 0.5], [0.5, 0.76], [0.24, 0.5], [0.5, 0.24]);
-    line(14, [0.25, 0], [0.25, 0.25], [0, 0.25]); line(14, [0.75, 0], [0.75, 0.25], [1, 0.25]);
-    line(14, [0.25, 1], [0.25, 0.75], [0, 0.75]); line(14, [0.75, 1], [0.75, 0.75], [1, 0.75]);
+    for (const [x0, y0, x1, y1, w] of BARS) for (const [dx, dy] of [[0, 0], [1, 0], [0, 1]]) {
+      g.lineWidth = w * s; g.beginPath(); g.moveTo((x0 + dx) * s, (y0 + dy) * s); g.lineTo((x1 + dx) * s, (y1 + dy) * s); g.stroke();
+    }
   }, { srgb: false, repeat: true });
-  return new THREE.MeshStandardMaterial({ color: 0xc79a48, metalness: 0.55, roughness: 0.36, emissive: 0x4a300a, alphaMap: map, alphaTest: 0.5, side: THREE.DoubleSide });
+  return m;
 }
-// a flat piece of screen, the pattern laid out in metres from (0, 0) so neighbours meet
+
+// a flat piece of screen in solid bars, the pattern laid out in metres from (0, 0) so neighbours meet
 export function jaliPanel(mat, x0, x1, y0, y1) {
-  const g = new THREE.PlaneGeometry(x1 - x0, y1 - y0);
-  g.translate((x0 + x1) / 2, (y0 + y1) / 2, 0);
-  const p = g.attributes.position, uv = g.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) / JALI.tile + 0.5, p.getY(i) / JALI.tile + 0.5);
-  const group = new THREE.Group();
-  for (const z of [0, -0.07]) {
-    const m = new THREE.Mesh(g, mat);
-    m.position.z = z;
-    m.castShadow = z < 0; m.receiveShadow = true;
-    group.add(m);
+  const T = JALI.tile, parts = [];
+  const bar = (ax, ay, bx, by, w) => { // clipped to the panel
+    let t0 = 0, t1 = 1;
+    for (const [p, q] of [[ax - bx, ax - x0], [bx - ax, x1 - ax], [ay - by, ay - y0], [by - ay, y1 - ay]]) {
+      if (Math.abs(p) < 1e-6) { if (q < -1e-6) return; continue; }
+      const t = q / p;
+      if (p < 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t);
+    }
+    if (t1 - t0 < 1e-3) return;
+    const len = Math.hypot(bx - ax, by - ay) * (t1 - t0), tm = (t0 + t1) / 2;
+    const g = new THREE.BoxGeometry(len + w * 0.6, w, 0.03 + w * 0.62); // wider bars stand prouder
+    g.rotateZ(Math.atan2(by - ay, bx - ax));
+    g.translate(ax + (bx - ax) * tm, ay + (by - ay) * tm, -0.04);
+    parts.push(g);
+  };
+  for (let i = Math.floor(x0 / T + 0.5); (i - 0.5) * T <= x1; i++) for (let j = Math.floor(y0 / T + 0.5); (j - 0.5) * T <= y1; j++) {
+    const ox = (i - 0.5) * T, oy = (j - 0.5) * T;
+    for (const [a, b, c, d, w] of BARS) bar(ox + a * T, oy + (1 - b) * T, ox + c * T, oy + (1 - d) * T, w * T);
   }
+  const g = mergeGeometries(parts);
+  const pos = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / 2.3 + pos.getZ(i), pos.getY(i) / 2.3 + pos.getZ(i));
+  const m = new THREE.Mesh(g, mat);
+  m.castShadow = true; m.receiveShadow = true;
+  const group = new THREE.Group();
+  group.add(m);
   return group;
 }
 // two leaves that slide apart, centred on the group's origin, facing +z, and the warm light behind them
 export function jaliScreen(mat) {
   const group = new THREE.Group();
   const hw = JALI.w / 2, hh = JALI.h / 2;
-  const edge = new THREE.MeshStandardMaterial({ color: 0x9a7432, metalness: 0.6, roughness: 0.3, emissive: 0x241704 });
+  const edge = mat;
   const leaves = [-1, 1].map((s) => {
     const leaf = jaliPanel(mat, Math.min(0, s * hw), Math.max(0, s * hw), -hh, hh);
     for (const [w, h, x, y] of [[0.09, JALI.h, s * 0.046, 0], [0.09, JALI.h, s * (hw - 0.046), 0], [hw, 0.09, s * hw / 2, hh - 0.046], [hw, 0.09, s * hw / 2, -hh + 0.046]]) {
@@ -245,4 +317,4 @@ export function jaliScreen(mat) {
   return { group, leaves, glow };
 }
 // the light on the screen; az is where the sun stands in the chapter's own directions
-export const jaliState = (P, az) => ({ ...P.evening, sunAz: az, sunEl: 31, sunColor: [1.0, 0.76, 0.46], sunInt: 4.6, hemiSky: [0.74, 0.76, 0.9], hemiGround: [0.55, 0.4, 0.25], hemiInt: 1.05, envInt: 0.45, fogColor: [0.84, 0.7, 0.52], fogDensity: 0.004, mist: 0.001, floorY: 0, glow: 0.3, shaft: 0.35, bloom: 0.14, bloomTh: 1.4, contrast: 0.32, monoAmt: 0.0, exposure: 1.02, vignette: 0.24, grain: 0.022 });
+export const jaliState = (P, az) => ({ ...P.evening, sunAz: az, sunEl: 27, sunColor: [1.0, 0.62, 0.3], sunInt: 7.2, hemiSky: [0.4, 0.5, 0.82], hemiGround: [0.5, 0.33, 0.18], hemiInt: 0.55, envInt: 0.22, fogColor: [0.86, 0.66, 0.44], fogDensity: 0.0032, mist: 0.001, floorY: 0, glow: 0.3, shaft: 0.3, bloom: 0.16, bloomTh: 1.5, contrast: 0.4, monoAmt: 0.0, mono: [1.08, 0.98, 0.86], shadowTint: [0.004, 0.008, 0.026], exposure: 0.94, vignette: 0.26, grain: 0.022 });

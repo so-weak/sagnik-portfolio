@@ -3,12 +3,13 @@
 // leaves through a last screen to the bridge that the next chapter brings to life.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { canvasTex, quad, STILL, TAN, screenAspect, gradeUniforms, setGrade, trueColour, picturePlane, pictureState, JALI, jaliMaterial, jaliPanel, jaliScreen, jaliState } from './hiraeth/lib.js';
+import { canvasTex, quad, STILL, TAN, screenAspect, gradeUniforms, setGrade, trueColour, picturePlane, pictureState, JALI, jaliMaterial, jaliPanel, jaliScreen, jaliState, courtEnv } from './hiraeth/lib.js';
 
 const sm = THREE.MathUtils.smoothstep;
 const lerp = THREE.MathUtils.lerp;
 const AZ = -72; // the low sun comes through the screens on the left
 const DOOR = -58; // the last screen
+const GX = 6.7; // the glass front on the right
 const BW = 36, BH = (BW * 629) / 1111, BZ = -84; // the bridge, far behind it
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -51,34 +52,47 @@ export default {
     // ---------- materials ----------
     const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...o });
     const stoneTex = canvasTex(1024, 1024, (g, s) => {
-      g.fillStyle = '#6d6258'; g.fillRect(0, 0, s, s);
-      const n = 6, t = s / n;
-      for (let j = 0; j < n; j++) for (let i = -1; i < n; i++) {
-        const v = 138 + R() * 46;
-        g.fillStyle = `rgb(${v + 12},${v},${v - 16})`;
-        g.fillRect(i * t + (j % 2) * t * 0.5 + 3, j * t + 3, t - 6, t - 6);
+      g.fillStyle = '#4a3422'; g.fillRect(0, 0, s, s);
+      const rows = 10, t = s / rows;
+      for (let j = 0; j < rows; j++) for (let x = -R() * t; x < s;) {
+        const w = t * (0.8 + R() * 1.1), v = 112 + R() * 52;
+        g.fillStyle = `rgb(${v + 24},${v},${v - 30})`;
+        g.fillRect(x + 2.5, j * t + 2.5, w - 5, t - 5);
+        if (x < 0) g.fillRect(x + s + 2.5, j * t + 2.5, w - 5, t - 5);
+        x += w;
       }
-      for (let i = 0; i < 14000; i++) { g.fillStyle = R() > 0.5 ? 'rgba(255,240,215,.14)' : 'rgba(40,28,18,.16)'; g.fillRect(R() * s, R() * s, 2, 2); }
+      for (let i = 0; i < 260; i++) { // stains and grit, heaviest along the joints
+        const x = R() * s, y = Math.round(R() * rows) * t + (R() - 0.5) * 16, r = 4 + R() * 22;
+        const gr = g.createRadialGradient(x, y, 0, x, y, r);
+        gr.addColorStop(0, 'rgba(62,42,24,.4)'); gr.addColorStop(1, 'rgba(62,42,24,0)');
+        g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+      for (let i = 0; i < 26000; i++) { g.fillStyle = R() > 0.55 ? 'rgba(255,232,196,.16)' : 'rgba(40,24,12,.2)'; g.fillRect(R() * s, R() * s, 2, 2); }
     }, { repeat: true });
     const weave = canvasTex(128, 128, (g, s) => {
-      g.fillStyle = '#b57c0c'; g.fillRect(0, 0, s, s);
+      g.fillStyle = '#6f5426'; g.fillRect(0, 0, s, s);
       for (let y = 0; y < s; y += 8) for (let x = 0; x < s; x += 16) {
-        g.fillStyle = '#efb41c'; g.fillRect(x + ((y / 8) % 2) * 8, y + 1, 9, 6);
-        g.fillStyle = '#ffd04a'; g.fillRect(x + ((y / 8) % 2) * 8, y + 2, 9, 2);
+        g.fillStyle = '#a57f35'; g.fillRect(x + ((y / 8) % 2) * 8, y + 1, 10, 6);
+        g.fillStyle = '#bc9648'; g.fillRect(x + ((y / 8) % 2) * 8, y + 3, 10, 2);
       }
     }, { repeat: true });
     weave.repeat.set(5, 2);
-    const jali = jaliMaterial();
+    const jali = jaliMaterial(renderer);
+    const env = courtEnv(renderer);
     const M = {
-      floor: std(0xffffff, { map: stoneTex, roughness: 0.55 }),
-      brass: std(0xb88d3e, { metalness: 0.6, roughness: 0.32, emissive: 0x1c1204 }),
+      floor: std(0xffffff, { map: stoneTex, roughness: 0.62 }),
+      cushion: std(0x9a4a2c, { roughness: 0.95 }),
+      grass: std(0x9a8a48, { roughness: 0.8, side: THREE.DoubleSide, emissive: 0x161002 }),
+      soil: std(0x2e2016),
+      brass: std(0x9c7c48, { metalness: 0.95, roughness: 0.3, envMap: env, envMapIntensity: 1.25 }),
       dark: std(0x2a2521, { metalness: 0.5, roughness: 0.4 }),
       white: std(0xefe9dc, { roughness: 0.45 }),
-      plaster: std(0xd9ccb4),
+      plaster: std(0xb89c78),
       timber: std(0x8a5c34, { roughness: 0.6, emissive: 0x1a0d04 }),
-      warm: new THREE.MeshBasicMaterial({ color: 0xffdca6 }),
-      glass: std(0xcfdde0, { metalness: 0.9, roughness: 0.04, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 3 }),
-      weave: std(0xffffff, { map: weave, roughness: 0.65, side: THREE.DoubleSide, emissive: 0x2a1a00 }),
+      warm: new THREE.MeshBasicMaterial({ color: 0xffd08a }),
+      room: std(0x8a5a30, { roughness: 0.7, emissive: 0x4a2a0c }),
+      glass: std(0xd8c4a0, { metalness: 1, roughness: 0.03, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, envMap: env, envMapIntensity: 2.2 }),
+      weave: std(0xc9bda6, { map: weave, roughness: 0.82, side: THREE.DoubleSide }),
       pot: std(0x8d5a41, { roughness: 0.9 }),
       bark: std(0x5a4532, { roughness: 0.95 }),
       water: std(0x1d2b27, { metalness: 0.2, roughness: 0.05, envMapIntensity: 1.5 }),
@@ -94,9 +108,9 @@ export default {
     };
 
     // ---------- floor, walls ----------
-    const floorGeo = quad([-7.2, 0, 8], [9.2, 0, 8], [9.2, 0, DOOR - 0.1], [-7.2, 0, DOOR - 0.1]);
+    const floorGeo = quad([-7.2, 0, 8], [GX, 0, 8], [GX, 0, DOOR - 0.1], [-7.2, 0, DOOR - 0.1]);
     const fuv = floorGeo.attributes.uv, fp = floorGeo.attributes.position;
-    for (let i = 0; i < fuv.count; i++) fuv.setXY(i, fp.getX(i) / 4.2, fp.getZ(i) / 4.2);
+    for (let i = 0; i < fuv.count; i++) fuv.setXY(i, fp.getX(i) / 3, fp.getZ(i) / 3);
     const floor = new THREE.Mesh(floorGeo, M.floor);
     floor.receiveShadow = true;
     group.add(floor);
@@ -112,13 +126,13 @@ export default {
     // entry and end walls: screen right and left of an opening, and above it
     const hw = JALI.w / 2, top = JALI.y + JALI.h / 2;
     for (const z of [0, DOOR]) {
-      for (const [x0, x1, y0, y1] of [[-7, -hw, 0, 6], [hw, 9, 0, 6], [-hw, hw, top, 6]]) {
+      for (const [x0, x1, y0, y1] of [[-7, -hw, 0, 6], [hw, GX, 0, 6], [-hw, hw, top, 6]]) {
         const p = jaliPanel(jali, x0, x1, y0 - JALI.y, y1 - JALI.y);
         p.position.set(0, JALI.y, z);
         group.add(p);
       }
       for (const x of [-hw, hw]) box('brass', x - 0.09, x + 0.09, 0, 6.1, z - 0.12, z + 0.04);
-      box('brass', -7, 9, 6, 6.14, z - 0.12, z + 0.04);
+      box('brass', -7, GX, 6, 6.14, z - 0.12, z + 0.04);
     }
     const door = jaliScreen(jali);
     door.group.position.set(0, JALI.y, 0);
@@ -128,23 +142,31 @@ export default {
     last.glow.visible = false;
     group.add(door.group, last.group);
 
-    // the glass front on the right with the warm room behind it
-    box('timber', 11.9, 12, 0, 4.2, DOOR, 0);
-    box('plaster', 9, 12, 4.2, 4.8, DOOR, 0);
-    box('timber', 9, 12, -0.1, 0.02, DOOR, 0);
+    // the glass front on the right, and the lit rooms behind it
+    box('timber', GX + 3.4, GX + 3.5, 0, 4.2, DOOR, 0);
+    box('plaster', GX, GX + 3.5, 4.2, 4.9, DOOR, 0);
+    box('timber', GX, GX + 3.5, -0.1, 0.03, DOOR, 0);
     for (let z = -1.5; z > DOOR; z -= 2.6) {
-      box('dark', 8.93, 9.07, 0, 4.2, z - 0.04, z + 0.04);
-      box('plaster', 11.7, 11.9, 0, 4.2, z - 1.5, z - 1.1);
-      box('warm', 11.84, 11.89, 0.8, 3.6, z - 0.9, z - 0.55);
-      box('warm', 10, 11.4, 4.17, 4.2, z - 0.06, z + 0.06);
-      box('white', 10.2, 11.2, 0.7, 0.76, z - 2, z - 1);
+      box('dark', GX - 0.07, GX + 0.07, 0, 4.2, z - 0.04, z + 0.04);
+      box('room', GX + 3.25, GX + 3.4, 0, 4.2, z - 1.7, z - 0.2);
+      box('warm', GX + 3.2, GX + 3.24, 0.9, 3.4, z - 1.05, z - 0.85);
+      for (let k = 0; k < 7; k++) box('timber', GX + 3.1, GX + 3.3, 0, 4.2, z - 2.55 + k * 0.11, z - 2.5 + k * 0.11);
+      box('warm', GX + 1, GX + 2.4, 4.14, 4.19, z - 1.35, z - 1.25);
+      box('white', GX + 1.2, GX + 2.2, 0.72, 0.77, z - 2, z - 1.1);
+      box('dark', GX + 1.66, GX + 1.74, 0, 0.72, z - 1.59, z - 1.51);
     }
-    for (const y of [0.04, 3.1, 4.2]) box('dark', 8.94, 9.06, y - 0.04, y + 0.04, DOOR, 0);
-    const pane = new THREE.Mesh(quad([9, 0, 0], [9, 0, DOOR], [9, 4.2, DOOR], [9, 4.2, 0]), M.glass);
-    group.add(pane);
+    for (const y of [0.04, 3.1, 4.2]) box('dark', GX - 0.06, GX + 0.06, y - 0.04, y + 0.04, DOOR, 0);
+    for (const y of [3.35, 3.55, 3.75, 3.95]) box('timber', GX - 0.55, GX - 0.45, y - 0.02, y + 0.05, DOOR, 0);
+    group.add(new THREE.Mesh(quad([GX, 0, 0], [GX, 0, DOOR], [GX, 4.2, DOOR], [GX, 4.2, 0]), M.glass));
+    // timber slats overhead on their beams: stripes among the pattern
+    for (const z0 of [-7, -22, -37, -51]) {
+      for (let k = 0; k < 9; k++) box('timber', -7, -1.2, 5.3, 5.42, z0 - k * 0.55 - 0.09, z0 - k * 0.55 + 0.09);
+      for (const x of [-6.9, -1.3]) box('dark', x - 0.06, x + 0.06, 5.14, 5.3, z0 - 4.6, z0 + 0.3);
+      box('dark', -1.36, -1.24, 0, 5.3, z0 - 4.56, z0 - 4.44);
+    }
 
     // ---------- the pictures and what carries each ----------
-    const sun = { uSun: { value: V(-1, 0.6, 0) }, uJali: { value: jali.alphaMap }, uLight: { value: 1 } };
+    const sun = { uSun: { value: V(-1, 0.6, 0) }, uJali: { value: jali.userData.mask }, uLight: { value: 1 } };
     const lit = (map) => {
       const m = trueColour(map, grade);
       Object.assign(m.uniforms, sun);
@@ -153,7 +175,7 @@ export default {
     void main(){`).replace('/(uExp*.95), 1.);', `/(uExp*.95), 1.);
       float t=(-7.-vW.x)/uSun.x; vec3 h=vW+uSun*t;
       float open=1.-texture2D(uJali, vec2(-h.z, h.y-3.)/${JALI.tile.toFixed(2)}+.5).g;
-      gl_FragColor.rgb*=mix(vec3(1.), mix(vec3(.86,.85,.87), vec3(1.2,1.1,.92), open), uLight*step(h.y,6.));`);
+      gl_FragColor.rgb*=mix(vec3(1.), mix(vec3(.7,.68,.76), vec3(1.14,1.02,.82), open), uLight*step(h.y,6.));`);
       return m;
     };
     places.forEach((pl, k) => {
@@ -203,6 +225,20 @@ export default {
       } else { // standing in the water
         const pool = new THREE.PlaneGeometry(w + 2.2, 3.4);
         pool.rotateX(-Math.PI / 2); pool.rotateY(yaw); pool.translate(at.x, 0.015, at.z + 0.4);
+        const damp = canvasTex(256, 256, (g, s) => {
+          g.fillStyle = '#000'; g.fillRect(0, 0, s, s);
+          for (let i = 0; i < 90; i++) {
+            const a = R() * 6.28, r = 40 + R() * 62, x = s / 2 + Math.cos(a) * r, y = s / 2 + Math.sin(a) * r, d = 6 + R() * 24;
+            const gr = g.createRadialGradient(x, y, 0, x, y, d);
+            gr.addColorStop(0, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+            g.fillStyle = gr; g.fillRect(x - d, y - d, d * 2, d * 2);
+          }
+        }, { srgb: false });
+        const wet = new THREE.PlaneGeometry(w + 5, 6.4);
+        wet.rotateX(-Math.PI / 2); wet.rotateY(yaw); wet.translate(at.x, 0.008, at.z + 0.4);
+        const patches = new THREE.Mesh(wet, std(0x1c1006, { roughness: 0.08, metalness: 0.3, alphaMap: damp, transparent: true, opacity: 0.85, depthWrite: false, envMap: env }));
+        patches.receiveShadow = true;
+        group.add(patches);
         const water = new THREE.Mesh(pool, M.water);
         group.add(water);
         life?.ripples(M.water, { amount: 0.4 });
@@ -227,13 +263,17 @@ export default {
     })();
     const chairs = [];
     const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = V(1, 1, 1);
-    const sit = (x, z, face) => chairs.push(new THREE.Matrix4().compose(V(x, 0, z), q.setFromEuler(e.set(0, face, 0)), sc));
+    const sit = (x, z, face) => {
+      chairs.push(new THREE.Matrix4().compose(V(x, 0, z), q.setFromEuler(e.set(0, face, 0)), sc));
+      const c = new THREE.SphereGeometry(0.31, 14, 8).scale(1, 0.24, 1); c.translate(x, 0.55, z); put('cushion', c);
+      const b = new THREE.SphereGeometry(0.2, 12, 8).scale(1.2, 0.85, 0.4); b.rotateY(face); b.translate(x - Math.sin(face) * 0.26, 0.74, z - Math.cos(face) * 0.26); put('cushion', b);
+    };
     const table = (x, z) => {
       box('white', x - 0.45, x + 0.45, 0.72, 0.78, z - 0.45, z + 0.45);
       for (const s of [-1, 1]) { box('dark', x + s * 0.3 - 0.025, x + s * 0.3 + 0.025, 0, 0.72, z - 0.3, z - 0.25); box('dark', x + s * 0.3 - 0.025, x + s * 0.3 + 0.025, 0, 0.72, z + 0.25, z + 0.3); }
     };
     const set = (x, z, n) => { table(x, z); for (let i = 0; i < n; i++) { const a = i * (Math.PI * 2 / n) + R() * 0.6; sit(x + Math.sin(a) * 0.95, z + Math.cos(a) * 0.95, a); } };
-    for (const [x, z, n] of [[-0.6, -6, 3], [-3.9, -8.6, 2], [1.6, -14.2, 3], [-4.6, -18, 3], [-1.4, -23.5, 3], [3.6, -27, 2], [1.6, -33, 3], [-4.4, -35, 2], [-1.8, -42, 3], [5.6, -44, 3], [1.2, -52.5, 2], [-4.2, -52, 3], [6.8, -8, 2], [6.6, -19, 3], [-5, -27, 2]]) set(x, z, n);
+    for (const [x, z, n] of [[-0.9, -6.4, 3], [-4.4, -16.5, 3], [-1.5, -24, 2], [2.4, -33, 3], [-4.2, -43, 3], [5.2, -48, 2], [5.3, -12, 2]]) set(x, z, n);
     const seats = kit.instances(chair, M.weave, chairs);
     group.add(seats);
 
@@ -272,10 +312,45 @@ export default {
       rod('bark', V(x, 0.5 * s, z), V(x, 2.4 * s, z), 0.04 * s);
       for (const [y, r] of [[1.05, 1], [1.8, 0.85], [2.45, 0.62]]) at3(balls, x, y * s, z, r * s);
     };
-    EYES.forEach((eye, k) => { // one close to the lens at every text, at the left edge
+    // loose-crowned trees: a leaning trunk, limbs, open clusters of leaves
+    const tree = (x, z, h) => {
+      const pot = new THREE.CylinderGeometry(0.55, 0.42, 0.55, 18); pot.translate(x, 0.27, z); put('plaster', pot);
+      const soil = new THREE.CircleGeometry(0.52, 18); soil.rotateX(-Math.PI / 2); soil.translate(x, 0.56, z); put('soil', soil);
+      const fork = V(x + (R() - 0.5) * 0.4, h * 0.6, z + (R() - 0.5) * 0.4);
+      rod('bark', V(x, 0.5, z), fork, 0.07);
+      for (let i = 0; i < 7; i++) {
+        const tip = V(fork.x + (R() - 0.5) * 2.2, h * (0.72 + R() * 0.4), fork.z + (R() - 0.5) * 2.2);
+        rod('bark', fork, tip, 0.022);
+        at3(balls, tip.x, tip.y, tip.z, 0.55 + R() * 0.45);
+        at3(balls, (tip.x + fork.x) / 2 + (R() - 0.5), tip.y + 0.25, (tip.z + fork.z) / 2 + (R() - 0.5), 0.4 + R() * 0.3);
+      }
+    };
+    // tall grasses: arching blades that catch the light
+    const clumpGeo = (() => {
+      const list = [];
+      for (let i = 0; i < 46; i++) {
+        const g = new THREE.PlaneGeometry(0.022, 1, 1, 4);
+        const lean = 0.15 + R() * 0.55, h = 0.65 + R() * 0.6, a = R() * 6.28;
+        const p = g.attributes.position;
+        for (let j = 0; j < p.count; j++) {
+          const t = p.getY(j) + 0.5;
+          p.setXYZ(j, p.getX(j) * (1 - t * 0.85), h * (t - t * t * lean * 0.45), lean * t * t * h + (R() * 0.002));
+        }
+        g.rotateY(a); g.translate((R() - 0.5) * 0.3, 0, (R() - 0.5) * 0.3);
+        g.computeVertexNormals();
+        list.push(g);
+      }
+      return mergeGeometries(list);
+    })();
+    const grasses = [];
+    const grass = (x, z, n = 3) => { for (let i = 0; i < n; i++) at3(grasses, x + (R() - 0.5) * 0.8, 0, z + (R() - 0.5) * 0.8, 0.8 + R() * 0.55); };
+    for (let z = -3; z > DOOR; z -= 3.1) { grass(-6.4, z + R(), 3); if (R() > 0.35) grass(GX - 0.75, z - R() * 2, 3); }
+    for (const [x, z, h] of [[-5.3, -10.5, 4], [5.4, -21, 3.8], [-5.2, -31, 4.2], [5.5, -40, 3.6], [-5.4, -51, 4]]) { tree(x, z, h); grass(x + 0.9, z + 0.5, 4); }
+    EYES.forEach((eye, k) => { // planting close to the lens at every text, at the left edge
       const { fwd, right } = places[k];
       const p = eye.clone().addScaledVector(fwd, 3.4).addScaledVector(right, -2.75);
-      topiary(p.x, p.z, k % 2 ? 1.05 : 0.95);
+      if (k % 3 === 0) topiary(p.x, p.z, 1); else if (k % 3 === 1) tree(p.x - 0.3, p.z, 3.4); else { const t = new THREE.CylinderGeometry(0.42, 0.34, 0.5, 14); t.translate(p.x, 0.25, p.z); put('pot', t); }
+      grass(p.x + 0.35, p.z + 0.4, 4);
       const o = eye.clone().addScaledVector(fwd, 3.2).addScaledVector(right, k % 2 ? 2.2 : -1.6);
       for (let i = 0; i < 5; i++) {
         const x = o.x + (R() - 0.5) * 1.5, z = o.z + (R() - 0.5) * 0.8, y = 3.9 + R() * 0.5;
@@ -284,16 +359,23 @@ export default {
       }
       rod('brass', V(-7, 6, o.z), V(9, 6, o.z), 0.05);
     });
-    for (let z = -5; z > DOOR; z -= 6.5) { topiary(-6, z - R() * 2, 0.9 + R() * 0.3); topiary(8, z - 3, 0.9 + R() * 0.3); }
-    for (let z = -2.4; z > DOOR; z -= 4.8) for (let i = 0; i < 4; i++) at3(strands, -6.75, 5.2 - i * 0.8 - R() * 0.3, z + (R() - 0.5) * 0.9, 0.8 + R() * 0.4);
-    for (const x of [-5.2, 4.4, 6.6]) for (const z of [DOOR + 1.2, -1.2]) topiary(x, z, 1.1);
+    for (let z = -2.4; z > DOOR; z -= 2.4) { // climbers taking hold of the screen
+      if (R() < 0.45) continue;
+      const tall = 2 + (R() * 4) | 0;
+      for (let i = 0; i < tall * 2; i++) at3(strands, -6.82, 0.5 + i * 0.55 + R() * 0.3, z + (R() - 0.5) * 1.4, 0.55 + R() * 0.45);
+    }
+    for (const x of [-5.6, -4.4, 4.3, 5.6]) for (const z of [DOOR + 0.5, -0.6]) for (let i = 0; i < 6; i++) at3(strands, x + (R() - 0.5), 0.5 + i * 0.6, z, 0.5 + R() * 0.5);
     const leaves = [kit.instances(ball, green, balls), kit.instances(strand, green, strands)];
     group.add(...leaves);
+    const blades = kit.instances(clumpGeo, M.grass, grasses);
+    blades.castShadow = false;
+    group.add(blades);
+    life?.sway(M.grass, { amount: 0.09, stiffness: 0.4, scale: 1.2, base: 0 });
     life?.sway(green, { amount: 0.035, stiffness: 0.6, scale: 1.4, base: 0 });
 
     for (const [key, list] of parts) {
       const m = new THREE.Mesh(mergeGeometries(list), M[key]);
-      m.castShadow = key !== 'glass' && key !== 'warm';
+      m.castShadow = key !== 'glass' && key !== 'warm' && key !== 'room' && key !== 'soil';
       m.receiveShadow = true;
       group.add(m);
     }
@@ -301,7 +383,13 @@ export default {
     // ---------- the bridge and the street, far beyond the last screen ----------
     const view = trueColour(bridge, grade);
     view.uniforms.uSoft = { value: 3 };
-    view.fragmentShader = view.fragmentShader.replace('texture2D(map,v)', 'texture2D(map,v,uSoft)').replace('void main(){', 'uniform float uSoft; void main(){');
+    view.uniforms.uDoor = { value: 1 };
+    view.vertexShader = view.vertexShader.replace('void main(){', 'varying vec3 vW; void main(){ vW=(modelMatrix*vec4(position,1.)).xyz;');
+    view.fragmentShader = view.fragmentShader.replace('texture2D(map,v)', 'texture2D(map,v,uSoft)').replace('void main(){', `uniform float uSoft, uDoor; varying vec3 vW; void main(){
+      if (uDoor > .5 && cameraPosition.z > ${DOOR}.) { // seen only through the doorway, never over the wall
+        vec3 h = mix(cameraPosition, vW, (cameraPosition.z - (${DOOR}.)) / (cameraPosition.z - vW.z));
+        if (abs(h.x) > ${(JALI.w / 2).toFixed(2)} || h.y > ${(JALI.y + JALI.h / 2).toFixed(2)}) discard;
+      }`);
     const beyond = new THREE.Mesh(new THREE.PlaneGeometry(BW, BH), view);
     beyond.position.set(0, JALI.y, BZ);
     group.add(beyond);
@@ -349,6 +437,26 @@ export default {
       return [kit.path(pos), kit.path(to), end];
     };
     const wide = route(false), tall = route(true);
+    // phone: something close to the lens below each picture
+    const near = new THREE.Group();
+    const [narrowPos] = route(true);
+    places.forEach((pl, k) => {
+      const eye = narrowPos(BEATS[k], V(0, 0, 0));
+      const spot = (ahead, side) => eye.clone().addScaledVector(pl.fwd, ahead).addScaledVector(pl.right, side);
+      const c = spot(2.5, 0.42), g = spot(2.3, -0.62), face = -pl.fwd.x * 1.4 + 2.4;
+      const seat = new THREE.Mesh(chair, M.weave);
+      seat.position.set(c.x, 0, c.z); seat.rotation.y = face; seat.scale.setScalar(1.15);
+      const cushion = new THREE.Mesh(new THREE.SphereGeometry(0.36, 18, 10).scale(1, 0.28, 1), M.cushion);
+      cushion.position.set(c.x, 0.64, c.z);
+      near.add(seat, cushion);
+      for (const [dx, dz, s] of [[0, 0, 1.25], [0.25, 0.3, 1], [-0.2, -0.35, 0.9]]) {
+        const t = new THREE.Mesh(clumpGeo, M.grass);
+        t.position.set(g.x + dx, 0, g.z + dz); t.scale.setScalar(s); t.rotation.y = k + s * 4;
+        near.add(t);
+      }
+    });
+    near.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    group.add(near);
     const where = (p, out, [pos, to], aspect) => {
       pos(p, out.pos); to(p, out.look); out.fov = 50;
       const w = sm(p, 0.965, 0.985);
@@ -378,8 +486,15 @@ export default {
       return look.mix(framed, 'overcast', sm(p, 0.97, 1) * 0.3);
     };
 
+    const sunCam = look.sun.shadow.camera;
     const update = (p, t) => {
       time = t;
+      const reach = p > 0.02 && p < 0.95 ? 19 : 28; // crisper patterns in the court
+      if (sunCam.right !== reach) {
+        sunCam.left = sunCam.bottom = -reach; sunCam.right = sunCam.top = reach;
+        sunCam.updateProjectionMatrix();
+      }
+      look.sun.shadow.radius = p > 0.02 && p < 0.95 ? 1.5 : 4;
       const state = lookAt(p);
       setGrade(grade, state);
       const az = (moving.sunAz * Math.PI) / 180, el = (moving.sunEl * Math.PI) / 180;
@@ -395,7 +510,8 @@ export default {
         last.leaves[i].position.z = -b * 0.12;
       }
       view.uniforms.uSoft.value = 2.5 * (1 - sm(p, 0.95, 0.985));
-      beyond.visible = p > 0.6;
+      beyond.visible = p > 0.926;
+      near.visible = screenAspect() < 0.85 && p > 0.05 && p < 0.93;
       beyond.scale.setScalar(1 + 0.35 * (1 - sm(p, 0.965, 0.988))); // no edge of it shows on the way through
       birds.visible = p < 0.95;
       dust.position.set(Math.sin(t * 0.09) * 0.4, Math.sin(t * 0.13) * 0.2, 0);

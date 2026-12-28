@@ -630,7 +630,7 @@ export default {
     };
 
     // ---------- the brass screen in the healing core, where the next chapter begins ----------
-    const screen = jaliScreen(jaliMaterial());
+    const screen = jaliScreen(jaliMaterial(ctx.renderer, Math.PI / 2));
     screen.group.position.set(JX, JALI.y, JZ);
     screen.group.rotation.y = Math.PI / 2;
     layers.ground.add(screen.group);
@@ -731,7 +731,7 @@ export default {
       site.visible = outside;
       // seen from far off, the shadow box has to hold the whole building
       const want = outside && p > 0.4 && p < 0.9 ? 66 : 28;
-      if (want !== reach) {
+      if (want !== reach || sunCam.right !== want) { // the courtyard next door narrows it
         reach = want;
         sunCam.left = sunCam.bottom = -want; sunCam.right = sunCam.top = want;
         sunCam.updateProjectionMatrix();
