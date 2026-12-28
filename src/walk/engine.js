@@ -479,6 +479,7 @@ export async function startEngine({ canvas, keys, loaders, createLook, createMat
     };
     window.__walk = {
       keys, info, bench, luma, seekChapter, slots, scene, camera, renderer,
+      setRatio: (d) => { dpr = d; resize(); },
       // u of the way through the cut from chapter i into chapter i+1 (real page only)
       seekCut: async (i, u) => { await upTo(i + 1); return seekC(tl.cForCut(keys[i + 1], Math.min(0.999, Math.max(0.001, u)))); },
       build: () => ensure(0, slots.length),

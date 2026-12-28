@@ -187,3 +187,62 @@ export function picturePlane(w, h, crop, { depth, eye = 8, seg = 1, u0 = 0, u1 =
 }
 // the state both sides of the cut share
 export const pictureState = (P) => ({ ...P.daylight, shaft: 0, bloom: 0.08, bloomTh: 2.8, monoAmt: 0.03, contrast: 0.12, vignette: 0.1, grain: 0.018, mist: 0, fogDensity: 0.002, sunInt: 1.8, hemiInt: 1.2, exposure: 1.0 });
+
+// ---------- the brass jali both chapters meet at: one pattern, one scale, one light ----------
+export const JALI = { tile: 1.2, w: 6.4, h: 4.4, y: 2.0, dist: 3.2 };
+export function jaliMaterial() {
+  const map = canvasTex(512, 512, (g, s) => {
+    g.fillStyle = '#000'; g.fillRect(0, 0, s, s);
+    g.strokeStyle = '#fff'; g.lineCap = 'square';
+    const line = (w, ...pts) => { g.lineWidth = w; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x * s, y * s) : g.moveTo(x * s, y * s))); g.stroke(); };
+    line(46, [0, 0], [1, 0], [1, 1], [0, 1], [0, 0]);
+    line(20, [0, 0], [1, 1]); line(20, [1, 0], [0, 1]);
+    line(30, [0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5], [0.5, 0]);
+    line(20, [0.5, 0.24], [0.76, 0.5], [0.5, 0.76], [0.24, 0.5], [0.5, 0.24]);
+    line(14, [0.25, 0], [0.25, 0.25], [0, 0.25]); line(14, [0.75, 0], [0.75, 0.25], [1, 0.25]);
+    line(14, [0.25, 1], [0.25, 0.75], [0, 0.75]); line(14, [0.75, 1], [0.75, 0.75], [1, 0.75]);
+  }, { srgb: false, repeat: true });
+  return new THREE.MeshStandardMaterial({ color: 0xc79a48, metalness: 0.55, roughness: 0.36, emissive: 0x4a300a, alphaMap: map, alphaTest: 0.5, side: THREE.DoubleSide });
+}
+// a flat piece of screen, the pattern laid out in metres from (0, 0) so neighbours meet
+export function jaliPanel(mat, x0, x1, y0, y1) {
+  const g = new THREE.PlaneGeometry(x1 - x0, y1 - y0);
+  g.translate((x0 + x1) / 2, (y0 + y1) / 2, 0);
+  const p = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) / JALI.tile + 0.5, p.getY(i) / JALI.tile + 0.5);
+  const group = new THREE.Group();
+  for (const z of [0, -0.07]) {
+    const m = new THREE.Mesh(g, mat);
+    m.position.z = z;
+    m.castShadow = z < 0; m.receiveShadow = true;
+    group.add(m);
+  }
+  return group;
+}
+// two leaves that slide apart, centred on the group's origin, facing +z, and the warm light behind them
+export function jaliScreen(mat) {
+  const group = new THREE.Group();
+  const hw = JALI.w / 2, hh = JALI.h / 2;
+  const edge = new THREE.MeshStandardMaterial({ color: 0x9a7432, metalness: 0.6, roughness: 0.3, emissive: 0x241704 });
+  const leaves = [-1, 1].map((s) => {
+    const leaf = jaliPanel(mat, Math.min(0, s * hw), Math.max(0, s * hw), -hh, hh);
+    for (const [w, h, x, y] of [[0.09, JALI.h, s * 0.046, 0], [0.09, JALI.h, s * (hw - 0.046), 0], [hw, 0.09, s * hw / 2, hh - 0.046], [hw, 0.09, s * hw / 2, -hh + 0.046]]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.12), edge);
+      bar.position.set(x, y, -0.035);
+      leaf.add(bar);
+    }
+    group.add(leaf);
+    return leaf;
+  });
+  const warm = canvasTex(256, 176, (g, w, h) => {
+    const r = g.createRadialGradient(w * 0.3, h * 0.32, 4, w * 0.45, h * 0.5, w * 0.75);
+    r.addColorStop(0, '#fff0cd'); r.addColorStop(0.4, '#d79f58'); r.addColorStop(1, '#4b3218');
+    g.fillStyle = r; g.fillRect(0, 0, w, h);
+  });
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(JALI.w, JALI.h), new THREE.MeshBasicMaterial({ map: warm, transparent: true, fog: false }));
+  glow.position.z = -0.16;
+  group.add(glow);
+  return { group, leaves, glow };
+}
+// the light on the screen; az is where the sun stands in the chapter's own directions
+export const jaliState = (P, az) => ({ ...P.evening, sunAz: az, sunEl: 31, sunColor: [1.0, 0.76, 0.46], sunInt: 4.6, hemiSky: [0.74, 0.76, 0.9], hemiGround: [0.55, 0.4, 0.25], hemiInt: 1.05, envInt: 0.45, fogColor: [0.84, 0.7, 0.52], fogDensity: 0.004, mist: 0.001, floorY: 0, glow: 0.3, shaft: 0.35, bloom: 0.14, bloomTh: 1.4, contrast: 0.32, monoAmt: 0.0, exposure: 1.02, vignette: 0.24, grain: 0.022 });

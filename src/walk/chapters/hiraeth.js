@@ -2,7 +2,7 @@
 // the whole building on its ground, cut open as on b04, taken apart as on b05, and one room of it.
 // Long axis along z, the sectional cut face at x = +8, ground floor at y = 0, piles down to -2.2.
 import * as THREE from 'three';
-import { Builder, materials, canvasTex, glowMat, quad, label, STILL, fit, screenAspect, gradeUniforms, setGrade, trueColour, picturePlane, pictureState, STILL_FOCUS } from './hiraeth/lib.js';
+import { Builder, materials, canvasTex, glowMat, quad, label, screenAspect, JALI, jaliMaterial, jaliScreen, jaliState } from './hiraeth/lib.js';
 import { buildSite } from './hiraeth/site.js';
 
 const G = -2.2; // ground under the piles
@@ -11,7 +11,7 @@ const END = -66;
 const BAYS = [[-6, -13, 'stair'], [-13, -20, 'room'], ...Array.from({ length: 7 }, (_, i) => [-36 - i * 30 / 7, -36 - (i + 1) * 30 / 7, 'room'])];
 const Z0 = 15; // the hall starts here, five metres short of the core
 const ROOM = -36 - 15 / 7; // middle of the room with the picture
-const PIC = 2.2; // width of that picture, metres
+const JX = -4.2, JZ = -27; // the brass screen in the healing core
 
 const sm = THREE.MathUtils.smoothstep;
 // the straight b04 section unfolds into the Z shaped plan of b05 as it comes apart
@@ -211,9 +211,6 @@ export default {
           bed(5.0, y, zc - 1.35); chair(3.0, y, zc + 1.45); pot(layer, 6.9, y, zc + 1.5, 1.1);
           b.box('white', 2.0, 2.5, 0, 0.75, zc - 1.95, zc - 1.35);
           b.box('lamp', 2.0, 2.04, 2.5, 2.53, zc - 1.2, zc + 1.2);
-          // frame of the picture
-          const hw = PIC / 2, hh = PIC / 2.045 / 2;
-          b.box('timber', 1.98, 2.03, 1.55 - hh - 0.05, 1.55 + hh + 0.05, zc - hw - 0.05, zc + hw + 0.05);
         } else if (t === 0) { bed(4.6, y, zc + 0.6); chair(3.3, y, zc - 0.9); pot(layer, 6.9, y, zb + 0.6); }
         else if (t === 1) { bed(4.4, y, zc - 0.3); bed(4.4, y, zc + 1.2); }
         else if (t === 2) {
@@ -586,14 +583,6 @@ export default {
     const plan = kit.planLines(lines, { width: 0.2, y: G + 0.02, color: 0xa87a2e });
     inner.add(plan);
 
-    // ---------- the picture on the wall of one ward room ----------
-    const grade = gradeUniforms();
-    const still = await kit.texture('assets/img/m23.webp', { srgb: false });
-    still.anisotropy = 8;
-    const picture = new THREE.Mesh(picturePlane(PIC, PIC / 2.045, STILL), trueColour(still, grade));
-    picture.rotation.y = Math.PI / 2;
-    picture.position.set(2.035, 1.55, ROOM);
-    layers.ground.add(picture);
 
     // ---------- the part names of the exploded axonometric: one column down the side ----------
     const eye = new THREE.Vector3(74.5, 35, Z0), aim = new THREE.Vector3(2.5, 12, -35 + Z0);
@@ -640,6 +629,12 @@ export default {
       }
     };
 
+    // ---------- the brass screen in the healing core, where the next chapter begins ----------
+    const screen = jaliScreen(jaliMaterial());
+    screen.group.position.set(JX, JALI.y, JZ);
+    screen.group.rotation.y = Math.PI / 2;
+    layers.ground.add(screen.group);
+
     // ---------- camera: p, position, look, fov (building coordinates) ----------
     const keys = [
       [0, 0, 1.65, -15, 0, 1.65, -27, 55],
@@ -654,9 +649,9 @@ export default {
       [0.675, 75, 35, -1, 2.5, 12, -35, 40],
       [0.74, 36, 6.4, -50, 2, 2.6, -26, 40],
       [0.86, 33, 5.6, -53, 2, 2.4, -27, 40],
-      [0.915, 16, 2.8, ROOM - 0.4, 2, 1.6, ROOM, 46],
-      [0.955, 7.4, 1.7, ROOM, 2, 1.55, ROOM, 50],
-      [1, 3.2, 1.55, ROOM, 2, 1.55, ROOM, 50],
+      [0.915, 17, 2.7, JZ, JX, 2.0, JZ, 46],
+      [0.955, 3.6, 2.1, JZ, JX, 2.0, JZ, 50],
+      [1, JX + JALI.dist, JALI.y, JZ, JX, JALI.y, JZ, 50],
     ];
     const posPath = kit.path(keys.map((k) => [k[0], k[1], k[2], k[3] + Z0]));
     const lookPath = kit.path(keys.map((k) => [k[0], k[4], k[5], k[6] + Z0]));
@@ -671,12 +666,10 @@ export default {
       posPath(p, out.pos);
       lookPath(p, out.look);
       out.fov = fovAt(p);
-      const w = sm(p, 0.94, 1);
+      const w = sm(p, 0.95, 1);
       if (w > 0) {
-        const d = fit(PIC, PIC / 2.045, aspect) * 1.02;
-        const dz = aspect < 0.85 ? -(STILL_FOCUS - 0.5) * PIC : 0; // screen right is -z here
-        out.pos.lerp(settle.set(2.035 + d, 1.55, ROOM + Z0 + dz), w);
-        out.look.lerp(settle.set(2.035, 1.55, ROOM + Z0 + dz), w);
+        out.pos.lerp(settle.set(JX + JALI.dist, JALI.y, JZ + Z0), w);
+        out.look.lerp(settle.set(JX, JALI.y, JZ + Z0), w);
       }
     };
     const cam = (p, out) => place(p, out, screenAspect());
@@ -692,7 +685,7 @@ export default {
     const core = { ...P0.daylight, sunEl: 52, sunAz: 62, sunInt: 3.6, hemiInt: 0.95, envInt: 0.4, mist: 0.004, mistH: 3, shaft: 0.85, exposure: 0.98, contrast: 0.36, fogDensity: 0.004, bloomTh: 1.1 };
     // a low warm sun from the left of the camera, cool sky in the shade, a little haze behind
     const open = { ...P0.daylight, fogColor: [0.80, 0.76, 0.70], fogDensity: 0.0026, mist: 0.001, mistH: 3, floorY: G, sunAz: 155, sunEl: 17, sunColor: [1.0, 0.74, 0.47], sunInt: 5.2, hemiSky: [0.62, 0.72, 0.95], hemiGround: [0.42, 0.36, 0.26], hemiInt: 0.85, envInt: 0.35, glow: 0.25, shaft: 0.25, contrast: 0.34, vignette: 0.26, monoAmt: 0.03, exposure: 1.0, shadowTint: [0.004, 0.012, 0.03] };
-    const framed = pictureState(P0);
+    const sunlit = jaliState(P0, -162); // the screen is seen along -x here and along -z next door
     const shaded = { ...core };
     let cloud = 0; // a cloud crossing the sun, set by the life event
     const lookAt = (p) => {
@@ -700,7 +693,7 @@ export default {
       shaded.sunInt = core.sunInt * (1 - 0.6 * cloud);
       shaded.shaft = core.shaft * (1 - 0.8 * cloud);
       shaded.exposure = core.exposure * (1 - 0.1 * cloud);
-      if (p > 0.93) return look.mix(core, framed, sm(p, 0.93, 0.99));
+      if (p > 0.93) return look.mix(core, sunlit, sm(p, 0.93, 0.99));
       return look.mix(shaded, open, outside);
     };
 
@@ -719,7 +712,6 @@ export default {
     const sunCam = look.sun.shadow.camera;
     let reach = 28;
     const update = (p, t) => {
-      setGrade(grade, lookAt(p));
       const e = sm(p, 0.57, 0.63) * (1 - sm(p, 0.68, 0.73));
       fold(e);
       layers.ground.position.y = 4.5 * e;
@@ -730,9 +722,11 @@ export default {
       layers.roof.position.y = 21.5 * e;
       for (const s of names) { s.visible = e > 0.9 && p > 0.63 && p < 0.68; s.material.opacity = sm(p, 0.63, 0.642) * (1 - sm(p, 0.668, 0.68)); }
       for (const m of rooms) m.visible = p > 0.36 && p < 0.94;
-      layers.curtain.visible = !(p > 0.355 && p < 0.43) && !(p > 0.89 && p < 0.935);
+      layers.curtain.visible = !(p > 0.355 && p < 0.43) && !(p > 0.89);
+      screen.group.visible = p > 0.8;
+      screen.glow.material.opacity = sm(p, 0.93, 0.985);
       plan.draw = sm(p, 0.5, 0.62) * (1 - sm(p, 0.71, 0.76));
-      const outside = p > 0.36 && p < 0.94;
+      const outside = p > 0.36 && p < 0.965;
       site.visible = outside;
       // seen from far off, the shadow box has to hold the whole building
       const want = outside && p > 0.4 && p < 0.9 ? 66 : 28;
@@ -747,6 +741,6 @@ export default {
       shaftMat.opacity = 0.085 * (1 - sm(p, 0.34, 0.4)) * (1 - 0.8 * cloud);
     };
 
-    return { group, cam, camNarrow, look: lookAt, update, life: events, exit: { pos: [2.035, ROOM + Z0], heading: Math.PI / 2 } };
+    return { group, cam, camNarrow, look: lookAt, update, life: events, exit: { pos: [JX, JZ + Z0], heading: Math.PI / 2 } };
   },
 };

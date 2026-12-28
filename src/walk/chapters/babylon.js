@@ -305,7 +305,7 @@ export default {
       const crystal = new THREE.MeshStandardMaterial({ color: 0xcfe0e4, roughness: 0.04, metalness: 0.6, transparent: true, opacity: 0.45, depthWrite: false });
       const linen = [], plates = [], glasses = [];
       for (const [x, z, y] of tables) {
-        if (y !== TE) continue;
+        if (y !== TE && x < 2.4) continue;
         const skirt = new THREE.CylinderGeometry(0.45, 0.55, 0.42, 26, 1, true);
         const sp = skirt.attributes.position;
         for (let i = 0; i < sp.count; i++) if (sp.getY(i) < 0) { const k = 1 + Math.sin(Math.atan2(sp.getZ(i), sp.getX(i)) * 9) * 0.06; sp.setXYZ(i, sp.getX(i) * k, sp.getY(i), sp.getZ(i) * k); }
@@ -323,7 +323,7 @@ export default {
         const c = new THREE.CylinderGeometry(0.022, 0.022, 0.11, 8); c.translate(x, y + 0.83, z); plates.push(c);
         candles.push([x, y + 0.91, z]);
       }
-      for (const [list, mat] of [[linen, cloth], [plates, china], [glasses, crystal]]) { const m = new THREE.Mesh(kit.merge(list), mat); m.receiveShadow = true; stages.s2.add(m); }
+      for (const [list, mat] of [[linen, cloth], [plates, china], [glasses, crystal]]) { const m = new THREE.Mesh(kit.merge(list), mat); m.receiveShadow = true; stages.s1.add(m); }
     }
 
     /* ---------------- the garden ---------------- */
@@ -395,8 +395,7 @@ export default {
       const sail = new THREE.Mesh(g, mat); sail.castShadow = true; stages.fit.add(sail);
     }
     const white = new THREE.MeshStandardMaterial({ color: 0xbdbab2, roughness: 0.45 });
-    for (const z of [6.0, 7.1]) { box(stages.fit, white, 12.4, 0, z, 13.1, 1.75, z + 0.42); box(stages.fit, steel, 12.38, 1.75, z - 0.02, 13.12, 1.83, z + 0.44); box(stages.fit, steel, 13.1, 0.8, z + 0.1, 13.12, 1.4, z + 0.32); }
-    for (let x = 9.5; x < 12; x += 0.8) box(stages.fit, steel, x - 0.04, 0, 7.9, x + 0.04, 0.85, 7.98);
+    for (const z of [1.66, 3.92]) { box(stages.fit, white, 14.4, 0, z, 14.86, 1.45, z + 0.42); box(stages.fit, steel, 14.38, 1.45, z - 0.02, 14.88, 1.53, z + 0.44); box(stages.fit, steel, 14.86, 0.8, z + 0.1, 14.88, 1.25, z + 0.32); }
     // the boundary wall of the site, rendered, with posts
     box(bg, mortar, -14.2, 0, -8.9, 13.2, 1.5, -8.65);
     for (let x = -14.2; x <= 13.3; x += 2.74) { box(bg, mortar, x - 0.2, 0, -9, x + 0.2, 1.85, -8.55); box(bg, concrete, x - 0.26, 1.85, -9.06, x + 0.26, 1.98, -8.49); }
@@ -413,13 +412,13 @@ export default {
     const gardenF = GF.build(THREE, { sway: life?.sway, quality: ctx.quality }); gardenF.userData.grow(1); bg.add(gardenF);
     // hanging gardens inside the pergola: baskets on chains and trailing strands
     for (const [x, z, y] of [[-2.75, -1.55, 8.15], [-1.35, -2.6, 8.0], [-2.0, 2.1, 8.2], [0.9, -0.9, 8.05], [-4.6, 0.6, 8.25], [0.2, 3.4, 8.1], [-6.0, -3.6, 8.1]]) {
-      G.clump(x, y, z, 0.27, 0.17, 0.27, 46, { bloom: 0.18, th0: 0.2, th1: 0.8 });
+      G.clump(x, y, z, 0.27, 0.17, 0.27, 24, { bloom: 0.18, th0: 0.2, th1: 0.8 });
       for (let i = 0; i < 7; i++) G.strand(x + (R() - 0.5) * 0.4, y - 0.05, z + (R() - 0.5) * 0.4, 0.25 + R() * 0.55, { th0: 0.3, s: 0.6 });
       box(stages.r, steel, x - 0.006, y + 0.1, z - 0.006, x + 0.006, RF + 0.3, z + 0.006);
       box(stages.r, soil, x - 0.13, y - 0.14, z - 0.13, x + 0.13, y - 0.02, z + 0.13);
     }
     for (let z = GZ.A + 0.3; z <= GZ.C - 0.3; z += 0.62) for (let x = GX[5]; x < GX[3]; x += 0.55) {
-      if (R() < 0.5) G.clump(x + R() * 0.3, RF + 0.3, z, 0.24, 0.13, 0.15, 7, { th0: 0.2, th1: 0.9 });
+      if (R() < 0.3) G.clump(x + R() * 0.3, RF + 0.3, z, 0.24, 0.13, 0.15, 7, { th0: 0.2, th1: 0.9 });
       if (R() < 0.12) G.strand(x + R() * 0.3, RF + 0.24, z, 0.2 + R() * 0.6, { th0: 0.4, s: 0.65, bloom: 0.1 });
     }
     // climbers over the east wall where the walk begins
@@ -430,6 +429,60 @@ export default {
     const GC = new Garden(41);
     for (const [z, len] of [[-1.78, 1.5], [-1.66, 1.15], [-0.62, 1.05], [-0.5, 1.4]]) GC.strand(GX[1] + 0.27, FF - 0.05, z, len, { ox: 0.07, th0: 0, bloom: 0.04, s: 0.55 });
     const hang = GC.build(THREE, { sway: life?.sway, quality: 'high' }); bg.add(hang);
+    // the gate: two brick piers, an iron arch grown over, railings to either side
+    const GE = new Garden(57);
+    {
+      const list = [];
+      for (const gz of [1.5, 4.5]) {
+        for (let c = 0; c < 38; c++) {
+          const y = 0.0375 + c * 0.075, turn = c % 2;
+          for (let k = 0; k < 2; k++) {
+            const d = k ? 0.112 : -0.112;
+            list.push(turn ? [15.6 + d, y, gz, 0.212, 0.065, 0.44, 0, 0, brickTone()] : [15.6, y, gz + d, 0.44, 0.065, 0.212, 0, 0, brickTone()]);
+          }
+        }
+        box(bg, concrete, 15.3, 2.86, gz - 0.3, 15.9, 2.98, gz + 0.3);
+        box(bg, mortar, 15.41, 0, gz - 0.19, 15.79, 2.86, gz + 0.19);
+      }
+      inst(bg, brickRed, list, { shadow: false });
+      let prev = [15.6, 2.98, 1.5];
+      for (let i = 1; i <= 16; i++) {
+        const t = i / 16, q = [15.6, 2.98 + Math.sin(t * Math.PI) * 0.55, 1.5 + 3 * t];
+        rod(bg, prev, q, 0.05); prev = q;
+        GE.clump(15.6, q[1] + 0.08, q[2], 0.2, 0.14, 0.2, 13, { bloom: i % 5 < 2 ? 0.55 : 0.04 });
+        if (i % 3 === 1 && (i < 5 || i > 11)) GE.strand(15.66, q[1], q[2], 0.35 + R() * 0.7, { ox: 0.06, s: 0.6 });
+      }
+      for (const [z0, z1] of [[-2.6, 1.28], [4.72, 6.8]]) {
+        box(bg, brick, 15.45, 0, z0, 15.75, 0.55, z1);
+        box(bg, concrete, 15.42, 0.55, z0, 15.78, 0.62, z1);
+        for (let z = z0 + 0.1; z < z1; z += 0.14) box(bg, steel, 15.592, 0.62, z - 0.008, 15.608, 1.35, z + 0.008);
+        box(bg, steel, 15.57, 1.32, z0, 15.63, 1.37, z1);
+        for (let z = z0 + 0.3; z < z1 - 0.2; z += 0.4) GE.clump(16.0, 0.22, z, 0.22, 0.2, 0.24, 9, { bloom: R() < 0.3 ? 0.6 : 0.03 });
+      }
+    }
+    // planting that climbs with the stair, low walls under it
+    {
+      const list = [];
+      for (let i = 0; i < 17; i++) {
+        const x = 8.6 - (i + 0.5) * (5.05 / 17), y = PL + (i + 1) * ((FF - PL) / 17);
+        for (const z of [2.02, 3.98]) {
+          box(stages.fit, brick, x - 0.149, 0, z - 0.11, x + 0.149, y + 0.18, z + 0.11);
+          list.push([x, y + 0.213, z, 0.29, 0.066, 0.25, 0, 0, brickTone()]);
+          if (i % 2 === 0) GE.clump(x, y + 0.37, z + (z < 3 ? -0.04 : 0.04), 0.2, 0.19, 0.11, 12, { bloom: i % 6 === 0 ? 0.5 : 0.03 });
+        }
+      }
+      inst(stages.fit, brickRed, list, { shadow: false });
+      for (let x = 3.8; x < 8.6; x += 0.5) for (const z of [2.12, 3.88]) if (R() < 0.75) GE.strand(x, FF + 0.02, z, 0.25 + R() * 0.6, { oz: z < 3 ? 0.07 : -0.07, s: 0.55, bloom: 0.08 });
+    }
+    // vines and baskets under the glass awning, over the lower tables
+    for (const z of [-4.2, -2.3, -0.4, 1.5, 4.6]) {
+      box(stages.s2, timber, B.AWNING.x0, TE - 0.14, z - 0.035, 7.6, TE - 0.07, z + 0.035);
+      for (let x = 2.6; x < 7.6; x += 0.42) {
+        if (R() < 0.6) GE.clump(x, TE - 0.12, z, 0.24, 0.11, 0.17, 8, { bloom: R() < 0.2 ? 0.6 : 0.02 });
+        if (R() < 0.2) GE.strand(x, TE - 0.16, z, 0.2 + R() * 0.45, { s: 0.55, bloom: 0.1 });
+      }
+    }
+    const gardenE = GE.build(THREE, { sway: life?.sway, quality: ctx.quality, shadow: false }); gardenE.userData.grow(1); bg.add(gardenE);
     const gardenB = G.build(THREE, { sway: life?.sway, quality: ctx.quality });
     bg.add(gardenB);
 
@@ -473,7 +526,7 @@ export default {
     for (const [x0, z0, x1, z1] of [[-75, 14.35, 17.5, 14.55], [24, 14.35, 75, 14.55], [-75, 20.95, 75, 21.15], [17.35, -75, 17.55, 14.4], [23.95, -75, 24.15, 14.4]]) box(bg, concrete, x0, 0, z0, x1, 0.14, z1);
     // puddles lying in the worn stone and along the gutters
     {
-      const mat = new THREE.MeshStandardMaterial({ color: 0x14141c, roughness: 0.03, metalness: 0.7, envMapIntensity: 2.0, transparent: true, opacity: 0.8, alphaMap: soft, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+      const mat = new THREE.MeshStandardMaterial({ color: 0x14141c, roughness: 0.03, metalness: 0.7, envMapIntensity: 2.0, transparent: true, opacity: 0.55, alphaMap: soft, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
       life?.ripples?.(mat);
       const geos = [];
       for (const [x, z, w, d] of [[11.6, -0.5, 1.6, 2.6], [13, 6.5, 2.4, 1.8], [6, 11.8, 4.0, 1.6], [-3, 12.6, 3.2, 1.4], [15.6, 11, 2.0, 2.6], [1, 10.4, 1.8, 1.2], [14, 13.9, 5, 0.8], [2, 14.8, 7, 0.7], [-11, 11, 3, 2], [17, 2, 0.8, 6]]) {
@@ -568,7 +621,7 @@ export default {
       box(stages.fit, steel, x - 0.55, 4.18, z - 0.025, x + 0.55, 4.24, z + 0.025);
       for (const dx of [-0.55, 0.55]) { bulb(x + dx, 4.42, z, 0.15); glows.push([x + dx, 4.42, z, 1.3, 1]); box(stages.fit, steel, x + dx - 0.18, 4.6, z - 0.18, x + dx + 0.18, 4.66, z + 0.18); }
     };
-    lampPost(3.4, 9.2); lampPost(-8, 13.6); lampPost(16.6, 9.5); lampPost(16.8, -6);
+    lampPost(3.4, 9.2); lampPost(-8, 13.6); lampPost(7.4, 13.8); lampPost(16.8, -6);
     for (const [x, y, z] of candles) { bulb(x, y, z, 0.014); glows.push([x, y + 0.01, z, 0.34, 2]); }
     for (const x of [-4.4, -1.55, 1.3]) for (let i = 0; i <= 20; i++) { const t = i / 20, z = lerp(GZ.A + 0.1, GZ.C - 0.1, t), y = RF + 0.12 - Math.sin(((t * 3) % 1) * Math.PI) * 0.22; bulb(x, y, z, 0.02); if (i % 2 === 0) glows.push([x, y, z, 0.3, 1]); if (i < 20) { const z1 = lerp(GZ.A + 0.1, GZ.C - 0.1, (i + 1) / 20), y1 = RF + 0.12 - Math.sin((((i + 1) / 20 * 3) % 1) * Math.PI) * 0.22; rod(stages.r, [x, y + 0.02, z], [x, y1 + 0.02, z1], 0.006); } }
     // wall lamps between the windows, lamps in the planting, under the awning, along the drive
@@ -580,6 +633,9 @@ export default {
     for (const z of [-3.6, -0.4, 1.6]) for (let i = 0; i <= 12; i++) { const t = i / 12, x = lerp(aw.x0 + 0.2, aw.x1 - 0.5, t), y = TE - 0.22 - Math.sin((t * 3 % 1) * Math.PI) * 0.16; bulb(x, y, z, 0.022); if (i % 2 === 0) glows.push([x, y, z, 0.42, 1]); }
     for (let z = GZ.A + 1; z < GZ.C; z += 2.4) { bulb(GX[6] + 0.4, RF - 0.25, z, 0.05); glows.push([GX[6] + 0.45, RF - 0.25, z, 1.1, 1]); }
     for (const [x, z] of [[-8.4, GZ.C], [-4.85, GZ.C], [-1.3, GZ.C]]) { bulb(x + 0.1, TE + 1.6, z + 0.36, 0.06); glows.push([x + 0.1, TE + 1.6, z + 0.45, 1.3, 1]); }
+    for (const z of [1.5, 4.5]) { bulb(15.6, 3.14, z, 0.11); glows.push([15.6, 3.14, z, 0.9, 1]); }
+    for (let i = 1; i < 17; i += 3) for (const z of [2.12, 3.88]) { const x = 8.6 - (i + 0.5) * (5.05 / 17), y = PL + (i + 1) * ((FF - PL) / 17) + 0.3; bulb(x, y, z, 0.035); glows.push([x, y, z, 0.55, 2]); }
+    for (const z of [-3.3, -1.35, 0.55, 4.4]) for (let i = 0; i <= 14; i++) { const t = i / 14, x = lerp(2.5, 7.8, t), y = TE - 0.3 - Math.sin(((t * 2) % 1) * Math.PI) * 0.2; bulb(x, y, z, 0.018); if (i % 2 === 0) glows.push([x, y, z, 0.3, 1]); }
     const lowerLamps = [[7.8, 1.6], [5.4, 4.3], [3.0, 1.6], [6.0, -2.5]];
     for (const [x, z] of lowerLamps) { bulb(x, FF - 0.34, z, 0.06); glows.push([x, FF - 0.36, z, 0.9, 1]); }
     stages.fit.add(new THREE.Mesh(kit.merge(bulbs), bulbMat), new THREE.Mesh(kit.merge(flick), flickMat));
@@ -613,10 +669,10 @@ export default {
     for (const [x, , z] of tables.filter((t) => t[2] === FF && t[0] > 2).map((t) => [t[0], 0, t[1]])) washAdd(stages.fit, x, FF + 0.035, z, 2.4, 2.4, -Math.PI / 2);
     washAdd(stages.fit, 3.4, 0.035, 9.2, 6, 6, -Math.PI / 2);
     washAdd(stages.fit, 12, 0.04, 3, 6, 4, -Math.PI / 2);
-    for (const [x, z] of [[-8, 13.6], [16.6, 9.5], [16.8, -6]]) washAdd(stages.fit, x, 0.04, z, 6, 6, -Math.PI / 2);
+    for (const [x, z] of [[-8, 13.6], [7.4, 13.8], [16.8, -6]]) washAdd(stages.fit, x, 0.04, z, 6, 6, -Math.PI / 2);
     for (const [x, , z] of tables.filter((t) => t[2] === TE).map((t) => [t[0], 0, t[1]])) washAdd(stages.fit, x, TE + 0.02, z, 1.9, 1.9, -Math.PI / 2);
     // long reflections of the lamps in the wet stone, running towards the resting eye
-    for (const [x, z, len] of [[3.4, 9.2, 4.5], [16.6, 9.5, 3], [-4.8, 5.6, 4], [-1.3, 5.6, 4.6], [2.25, 5.6, 4], [8, 5.9, 3], [11.5, 4, 3]]) {
+    for (const [x, z, len] of [[3.4, 9.2, 4.5], [7.4, 13.8, 3], [-4.8, 5.6, 4], [-1.3, 5.6, 4.6], [2.25, 5.6, 4], [8, 5.9, 3], [11.5, 4, 3]]) {
       const dx = POSE.pos[0] - x, dz = POSE.pos[2] - z, d = Math.hypot(dx, dz), a = Math.atan2(dx, dz);
       const g = new THREE.PlaneGeometry(0.5, len); g.rotateX(-Math.PI / 2); g.rotateY(a); g.translate(x + (dx / d) * len * 0.4, 0.045, z + (dz / d) * len * 0.4);
       const map = batches.get(stages.fit) || batches.set(stages.fit, new Map()).get(stages.fit); (map.get(wash) || map.set(wash, []).get(wash)).push(g);
@@ -624,12 +680,32 @@ export default {
 
     for (const [x, z] of lowerLamps) { washAdd(stages.fit, x, PL + 0.02, z, 2.6, 2.6, -Math.PI / 2); washAdd(stages.fit, x, FF - 0.25, z, 2.4, 2.4, Math.PI / 2); }
     washAdd(stages.fit, 5.5, 1.8, GZ.B + 0.2, 6, 3);
+    // light that stays on whatever the hour: violet in the tunnel, warm on the stair
+    const glowMat = (color, opacity) => new THREE.MeshBasicMaterial({ color, map: soft, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    const violet = glowMat(0x7a5cff, 0.36), amber = glowMat(0xffa552, 0.3);
+    const lay = (mat, parent, x, y, z, w, h, rx = 0, ry = 0) => { const g = new THREE.PlaneGeometry(w, h); g.rotateX(rx); g.rotateY(ry); g.translate(x, y, z); if (!batches.has(parent)) batches.set(parent, new Map()); const m = batches.get(parent); if (!m.has(mat)) m.set(mat, []); m.get(mat).push(g); };
+    for (let x = 9.6; x <= 13.9; x += 0.72) {
+      const floorY = x < 10.1 ? 0.47 : x < 10.45 ? 0.32 : x < 10.8 ? 0.17 : 0.03;
+      lay(violet, stages.fit, x, floorY + 0.01, 3, 0.62, 1.9, -Math.PI / 2);
+      for (const z of [2.25, 3.75]) lay(violet, stages.fit, x, 1.3, z, 0.55, 2.5);
+    }
+    for (let i = 0; i < 17; i++) {
+      const x = 8.6 - (i + 0.5) * (5.05 / 17), y = PL + (i + 1) * ((FF - PL) / 17);
+      box(stages.fit, bulbMat, x + 0.142, y - 0.075, 2.5, x + 0.152, y - 0.062, 3.5);
+      lay(amber, stages.fit, x, y + 0.004, 3, 0.75, 2.1, -Math.PI / 2);
+    }
+    for (const [x, , z] of tables.filter((t) => t[2] === FF && t[0] > 2.4).map((t) => [t[0], 0, t[1]])) lay(amber, stages.fit, x, FF + 0.025, z, 1.5, 1.5, -Math.PI / 2);
     flush();
 
     // the red line: from the foot of the wall, along the stones, and across the upper terrace
     const red = (pts) => { const m = kit.redLine(pts.map((p) => new THREE.Vector3(...p))); bg.add(m); };
-    red([[11.6, 0.03, -12], [11.6, 0.03, 0], [13.2, 0.03, 3], [10.2, 0.03, 3]]);
-    red([[1.6, TE + 0.02, 4.4], [-1.4, TE + 0.02, 1.6], [-1.4, TE + 0.02, -1.2], [-4, TE + 0.02, -2]]);
+    red([[11.8, 0.03, -1], [16.8, 0.03, 9], [19, 0.03, 5], [17, 0.03, 3], [10.8, 0.03, 3]]);
+    {
+      const up = [[10.8, 0.03, 3], [9.5, 0.47, 3], [8.6, 0.47, 3]];
+      for (let i = 0; i < 17; i++) { const x = 8.6 - i * (5.05 / 17), y = PL + (i + 1) * ((FF - PL) / 17) + 0.012; up.push([x, y, 3], [x - 5.05 / 17, y, 3]); }
+      up.push([3.0, FF + 0.03, 3.1], [3.2, FF + 0.03, 1.4], [5.2, FF + 0.03, -0.6], [6.2, FF + 0.03, -2.2]);
+      red(up);
+    }
 
     /* ---------------- his ground plan, inlaid in brass ---------------- */
     const planPts = B.groundPlan();
@@ -645,16 +721,18 @@ export default {
     const KEYS = [
       [0, [GX[1] + 1.42, CUT.y, CUT.z], [GX[1], CUT.y, CUT.z], 46, 0],
       [0.045, [10.85, 1.93, -1.0], [9.35, 1.93, -1.0], 52, 0],
-      [0.11, [14.2, 4.1, 2.2], [6, 3.2, -0.8], 50, 0.14],
-      [0.18, [17.2, 5.9, 9.2], [2, 4.0, -0.4], 46, 0.21],
-      [0.215, [17.3, 5.7, 8.6], [2, 3.9, -0.2], 46, 0.21],
-      [0.29, [17.6, 2.2, 3.4], [9, 2.1, 3.0], 46, 0.13],
-      [0.355, [13.6, 6.4, 8.6], [1, 6.2, 1.0], 52, 0.14],
-      [0.41, [2.4, 8.0, 7.4], [-2.5, 6.8, 0.5], 56, 0.14],
-      [0.46, [-2.6, 7.9, 0.2], [0.6, 6.7, 2.8], 58, 0.18],
-      [0.5, [-4.0, 7.72, -2.7], [0.4, 6.75, 2.4], 56, 0.19],
-      [0.6, [-3.55, 7.66, -2.2], [0.7, 6.75, 2.4], 56, 0.19],
-      [0.69, [2.2, 8.15, 8.0], [-1, 6.0, -1], 54, 0.15],
+      [0.105, [16.6, 1.78, 9.4], [6, 2.9, -0.6], 52, 0.1],
+      [0.18, [20.3, 1.75, 13.7], [4, 3.7, -1], 50, 0.13],
+      [0.215, [20.0, 1.74, 13.0], [4, 3.6, -1], 50, 0.13],
+      [0.262, [19.4, 1.67, 5.4], [12, 1.9, 2.4], 52, 0.06],
+      [0.295, [17.5, 1.65, 3.1], [9, 1.85, 3.0], 52, 0],
+      [0.345, [13.5, 1.66, 3.0], [6, 1.9, 3.0], 60, 0],
+      [0.39, [10.3, 1.95, 3.0], [3, 3.9, 3.0], 62, 0],
+      [0.43, [6.8, 3.25, 3.0], [1.5, 5.7, 2.8], 62, 0.03],
+      [0.465, [3.8, 5.02, 3.1], [3.9, 4.9, -3.2], 62, 0.04],
+      [0.5, [2.95, 5.08, 3.6], [8.6, 4.25, -1.8], 58, 0.2],
+      [0.6, [3.15, 5.08, 3.35], [9.0, 4.3, -1.3], 58, 0.2],
+      [0.69, [5.6, 5.45, 6.2], [2.5, 4.3, -0.5], 54, 0.16],
       [0.82, ...rest],
       [1, ...rest],
     ];
@@ -697,7 +775,7 @@ export default {
       hang.userData.grow(creep);
       gardenB.userData.grow(0.62 * creep + 0.38 * smooth(0.05, 0.42, p));
       const night01 = smooth(0.6, 0.8, p);
-      roomMat.color.setScalar(lerp(0.9, 1.65, night01));
+      roomMat.color.setScalar(lerp(0.9, 1.65, night01) * (1 - 0.35 * smooth(0.42, 0.47, p) * (1 - smooth(0.62, 0.7, p))));
       winMats[0].color.setScalar(lerp(0.7, 1.25, night01));
       const k = lerp(1.7, 3.0, night01);
       bulbMat.color.copy(warm).multiplyScalar(k);

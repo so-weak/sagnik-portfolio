@@ -8,7 +8,7 @@ export const TABLE = [
   { id: 'projects', key: 'opening', p0: 0.2, p1: 0.38, vh: 170, beats: [0.5] },
   { id: 'project-bahaus', key: 'opening', p0: 0.38, p1: 1, vh: 380, beats: [0.3, 0.6, 0.86] },
   { id: 'project-parkview', key: 'parkview', p0: 0, p1: 1, vh: 380, beats: tri },
-  { id: 'project-babylon', key: 'babylon', p0: 0, p1: 1, vh: 380, beats: tri },
+  { id: 'project-babylon', key: 'babylon', p0: 0, p1: 1, vh: 420, beats: tri },
   { id: 'technical', key: 'technical', p0: 0, p1: 1, vh: 300, beats: [0.2, 0.5, 0.8] },
   { id: 'project-hiraeth', key: 'hiraeth', p0: 0, p1: 1, vh: 380, beats: [0.18, 0.5, 0.8] },
   { id: 'visual', key: 'visual', p0: 0, p1: 1, vh: 480, beats: [0.1, 0.26, 0.42, 0.58, 0.74, 0.9] },

@@ -165,6 +165,10 @@ export default {
     for (const z of [14.45, 21]) house.line([bx(-60), 0.02, bz(z)], [bx(60), 0.02, bz(z)], { w: 0.8, c: PALE });
     for (const x of [17.45, 24]) house.line([bx(x), 0.02, bz(-60)], [bx(x), 0.02, bz(14.45)], { w: 0.8, c: PALE });
     house.box(bx(-14.2), 0, bz(-8.9), bx(13.2), 1.5, bz(-8.65), { w: 0.8 });
+    // the entrance gate and the UV tunnel behind it
+    for (const gz of [1.5, 4.5]) house.box(bx(15.38), 0, bz(gz - 0.22), bx(15.82), 2.98, bz(gz + 0.22), { w: 1.1 });
+    house.poly(Array.from({ length: 17 }, (_, i) => [bx(15.6), 2.98 + Math.sin((i / 16) * Math.PI) * 0.55, bz(1.5 + (3 * i) / 16)]), { w: 0.9 });
+    for (let x = 9.6; x <= 13.9; x += 0.72) house.poly([[bx(x), 0, bz(2.18)], [bx(x), 2.62, bz(2.18)], [bx(x), 2.62, bz(3.82)], [bx(x), 0, bz(3.82)]], { w: 0.8, c: OCHRE });
 
     for (const p of B.PIERS) { const g = new THREE.BoxGeometry(p.s, p.y1 - p.y0, p.s); g.translate(bx(p.x), (p.y0 + p.y1) / 2, bz(p.z)); fills.push(g); }
     for (const s of B.SLABS) { const g = new THREE.BoxGeometry(s.x1 - s.x0, s.h, s.z1 - s.z0); g.translate(bx((s.x0 + s.x1) / 2), s.y + s.h / 2, bz((s.z0 + s.z1) / 2)); fills.push(g); }
