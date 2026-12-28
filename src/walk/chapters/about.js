@@ -297,8 +297,8 @@ function shardGeometry(sources) {
     const p = sink ? { v: dk.map((q) => [q[0], q[1] - cd[1] - 1.6, q[2] - 2]), w: [0, 0, 0], ao: [1, 1, 1], kind: 'fan', cx: cd[0], cy: 0 } : pieces[next++];
     const face = p.v, cf = centre(face);
     // where the piece hangs once it is free: up, ahead, and clear of the words on the left
-    const cloud = [Math.max(-0.6, cd[0] + (r() - 0.35) * 2.6), Math.max(0.5, cd[1] + (r() - 0.25) * 2.2), cd[2] - 0.6 - r() * 2.4];
-    const t2 = src.tb + 0.03 + (next / pieces.length) * 0.2 + r() * 0.03;
+    const cloud = [Math.max(0.6, cd[0] + (r() - 0.35) * 2.6), Math.max(0.8, cd[1] + (r() - 0.25) * 2.2), cd[2] - 0.8 - r() * 2.4];
+    const t2 = src.tb + 0.01 + (next / pieces.length) * 0.13 + r() * 0.02;
     const mi = Math.floor(r() * MATS.length);
     const [hex, rough, metal, kind] = MATS[mi];
     const col = [...lin(hex), metal + rough * 0.99];
@@ -397,7 +397,7 @@ function dotTexture() {
 
 // camera: cubic Hermite through keys, always moving a little
 const KEYS = [ // p, x, y, z; the first is where twin.js leaves the eye
-  [0, 0, 2.2, 0], [0.13, 0, 2.2, -2.6], [0.28, 0.1, 2.4, -6.4], [0.48, -0.3, 2.45, -9.2], [0.58, -0.9, 2.5, -10.3],
+  [0, 0, 2.2, 0], [0.13, -0.1, 2.25, -1.1], [0.28, -0.3, 2.45, -3.2], [0.48, -0.5, 2.5, -7.4], [0.58, -1.0, 2.5, -9.6],
   [0.69, -3.9, 2.6, -11.3], [0.81, -5.3, 2.6, -13.2], [0.887, -3.8, 2.8, -13.8], [0.948, 1.0, 3.7, -15.6], [1, 2.1, 4.0, -19.6],
 ];
 function hermite(p, k) {
@@ -481,10 +481,10 @@ export default {
     const flight = bridge.parts.map((P) => {
       const c = P.c.clone().applyMatrix4(toStage);
       const dist = Math.min(1, Math.max(0, -c.z / 10.5));
-      const tl = dist * 0.17 + { deck: 0, rail: 0.035, tread: 0.09, beam: 0.12 }[P.kind] + rr() * 0.02;
+      const tl = dist * 0.13 + { deck: 0, rail: 0.025, tread: 0.06, beam: 0.08 }[P.kind] + rr() * 0.02;
       const a = rr() * 6.28;
       // it goes to the right of the path, above it and further on
-      const to = new THREE.Vector3(2.4 + Math.cos(a) * 2.4, 2.5 + Math.sin(a) * 1.7, c.z * 0.6 - 4.5 - rr() * 4);
+      const to = new THREE.Vector3(3.3 + Math.cos(a) * 2.6, 3.0 + Math.sin(a) * 2.1, -11.5 + c.z * 0.25 - rr() * 5.5);
       const spin = new THREE.Vector3(rr() - 0.5, rr() - 0.5, rr() - 0.5).normalize();
       return { c, tl, tb: tl + 0.11, to, spin, ang: 1.2 + rr() * 2, gone: false };
     });
@@ -493,8 +493,8 @@ export default {
       const f = flight[i], k = sm(f.tl, f.tb, p), c = bridge.parts[i].c;
       const swirl = Math.sin(k * Math.PI) * 0.8;
       at.lerpVectors(f.c, f.to, k);
-      const x = at.x - 0.6, y = at.y - 1.8;
-      at.set(0.6 + x * Math.cos(swirl) - y * Math.sin(swirl), 1.8 + x * Math.sin(swirl) + y * Math.cos(swirl), at.z).applyMatrix4(STAGE);
+      const x = at.x - 1.2, y = at.y - 2.2;
+      at.set(1.2 + x * Math.cos(swirl) - y * Math.sin(swirl), 2.2 + x * Math.sin(swirl) + y * Math.cos(swirl), at.z).applyMatrix4(STAGE);
       const move = at.sub(f.c.clone().applyMatrix4(STAGE));
       turnQ.setFromAxisAngle(axis.copy(f.spin), f.ang * k);
       // turn about its own centre, then carry it
@@ -508,6 +508,7 @@ export default {
       sources.push(...cut(P.slabs, brokenM, flight[i].tb));
     });
     const partM = new THREE.Matrix4();
+    const firstBreak = Math.min(...flight.map((f) => f.tb));
 
     const maps = { tStone: { value: stone.map }, tStoneR: { value: stone.rough }, tBrick: { value: brick.map }, tNoise: { value: NOISE }, tChq: { value: chequer() } };
     const { geo, hl, hr } = shardGeometry(sources);
@@ -592,6 +593,7 @@ export default {
       },
       update(p, t) {
         u.uP.value = p; u.uTime.value = t;
+        shards.visible = p >= firstBreak;
         // the street sinks as the water rises over it
         const sunk = -9 * sm(0.2, 0.52, p);
         world.group.visible = p < 0.52;
