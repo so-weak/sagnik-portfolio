@@ -5,6 +5,9 @@ import * as THREE from 'three';
 import { Builder, materials, canvasTex, glowMat, quad, label, screenAspect, JALI, jaliMaterial, jaliScreen, jaliState } from './hiraeth/lib.js';
 import { buildSite } from './hiraeth/site.js';
 
+// let a frame through: the walk goes on while this chapter is being built
+const breathe = () => new Promise((r) => setTimeout(r, 24));
+
 const G = -2.2; // ground under the piles
 const F = 3.6; // first floor
 const END = -66;
@@ -143,6 +146,7 @@ export default {
       for (let x = -5.5; x < x1; x += 1.45) b.box('steel', x - 0.02, x + 0.02, F, F + 1.04, z - 0.02, z + 0.02, 'first');
     }
 
+    await breathe();
     // ---------- roof: taller to the entry end, stepping down beyond -46 as on b04 ----------
     const roofSlab = (x0, x1, z0, z1, y0 = 6.8, y1 = 7.2) => slab('roof', y0, y1, x0, x1, z0, z1);
     roofSlab(-8, 8, -6, -21); roofSlab(-8, 8, -35, -46); roofSlab(-8, -7, -21, -35); roofSlab(7, 8, -21, -35);
@@ -256,6 +260,7 @@ export default {
       for (let z = -15.4; z > -20; z -= 1.3) { b.rod('steel', [x, 2.75, z], [x, 2.75, z - 0.05], 0.072, 'ground', 14); b.box('dark', x - 0.008, x + 0.008, 2.8, 3.0, z - 0.03, z - 0.015, 'ground'); }
     }
 
+    await breathe();
     // ---------- the healing core ----------
     // end walls with doorways, ground storey and gallery storey
     for (const z of [-20, -36]) {
@@ -384,6 +389,7 @@ export default {
       b.box('glass', 7.95, 7.97, y0, y1, -36, -20, 'curtain');
     }
 
+    await breathe();
     // ---------- under the building: piles, ground beams, recessed lit undercroft ----------
     for (let z = -7; z > END; z -= 3.3) {
       for (const x of [7.4, 3, -1.5, -7.4]) {
@@ -458,6 +464,7 @@ export default {
     }
     for (const l of Object.values(layers)) inner.add(l);
 
+    await breathe();
     // ---------- leaves and ferns ----------
     const leafTex = await kit.texture('assets/3d/opening/plants/shrub_03.webp');
     const leafGeo = (() => {

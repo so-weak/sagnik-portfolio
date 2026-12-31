@@ -4,6 +4,9 @@
 
 import { makeBridge, CUT } from './bridge-break.js';
 
+// let a frame through: the walk goes on while this chapter is being built
+const breathe = () => new Promise((r) => setTimeout(r, 24));
+
 const DECK_Y = 5.4;
 const HALF = 1.3; // deck half width: 2.6 m
 const DZ = -18.9; // deck centre line
@@ -135,6 +138,7 @@ async function build(ctx) {
       }
     }, { srgb: false, repeat: [1, 1] });
 
+    await breathe();
     // ---------- materials ----------
     const std = (o) => new THREE.MeshStandardMaterial(o);
     const scan = async (name, opts, fallback) => {
@@ -252,6 +256,7 @@ async function build(ctx) {
     box('substructure', 'concrete', 2.9, 0.07, 1.3, 0, 0.035, Z0 + 0.3);
     box('substructure', 'concrete', 1.6, 0.07, 1.2, -18.8, 0.035, DZ - HALF + 0.2);
 
+    await breathe();
     // ---------- paired columns ----------
     const column = (layer, x, z, top, s) => {
       const h = top - 0.37;
@@ -402,6 +407,7 @@ async function build(ctx) {
     run([FAR[0], MID, FZ2], [FAR[1], MID, FZ2]);
     run([FAR[1], MID, FZ2], [FAR[1], MID, FZ1]);
 
+    await breathe();
     // ---------- merge ----------
     const mergeGeos = (list) => {
       const plain = list.map((g) => (g.index ? g.toNonIndexed() : g));
@@ -495,6 +501,7 @@ async function build(ctx) {
       flakeMesh.instanceMatrix.needsUpdate = true;
     };
 
+    await breathe();
     // ---------- site: ground, tracks, fence, weeds, litter, puddles ----------
     const backdrop = new THREE.Group(); // past the exit plane or far off, gone before the seam
     group.add(backdrop);
@@ -694,6 +701,7 @@ async function build(ctx) {
       layers.primary.group.add(new THREE.Mesh(mergeGeos(feetList), own('primary', decalMat())));
     }
 
+    await breathe();
     // ---------- brick buildings with deep window reveals ----------
     const glass = std({ color: 0x1b242c, roughness: 0.06, metalness: 0.7, envMapIntensity: 1.6 });
     const lit = std({ color: 0x2a2018, emissive: 0xffc478, emissiveIntensity: 0.9, roughness: 0.3 });
@@ -859,6 +867,7 @@ async function build(ctx) {
         g.add(m);
       }
     }
+    await breathe();
     // bare winter trees in the side streets and behind the roofs
     const treeTex = canvas(256, 384, (g) => {
       g.strokeStyle = '#fff';
@@ -1051,6 +1060,7 @@ async function build(ctx) {
     points(group, lampGlow, glowNear);
     points(farCity, cityGlow, glowFar);
 
+    await breathe();
     // ---------- freight train with a long-exposure smear ----------
     const train = new THREE.Group();
     const trainMats = [];
@@ -1142,6 +1152,7 @@ async function build(ctx) {
     const planL = kit.planLines(lines, { color: 0xc8a25c, width: 0.028, y: 0.016 });
     group.add(planL);
 
+    await breathe();
     // ---------- annotation: part names and the TimeLiner, Jost 300, hairlines ----------
     try {
       const face = new FontFace('TwinJost', 'url(assets/fonts/Jost-300.woff2)');

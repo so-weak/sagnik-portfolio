@@ -33,6 +33,8 @@ export async function startEngine({ canvas, keys, loaders, createLook, createMat
     renderer.shadowMap.autoUpdate = false;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.info.autoReset = false;
+    // reading the shader log back blocks the page for every program (seconds in WebKit)
+    renderer.debug.checkShaderErrors = new URLSearchParams(location.search).has('shaders');
 
     const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     const aspect = () => (canvas.clientWidth || innerWidth) / (canvas.clientHeight || innerHeight);
@@ -56,7 +58,8 @@ export async function startEngine({ canvas, keys, loaders, createLook, createMat
     }
     const ctx = { THREE, look, mats, kit, life: noLife, quality, narrow: aspect() < 0.85, renderer };
     const tl = sections ? createTimeline(keys) : null;
-    const warmTarget = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
+    // the same formats as the real picture: Metal builds a pipeline per target format
+    const warmTarget = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
 
     const slots = keys.map((key, i) => ({ key, i, ch: null, state: 'idle' }));
     let portrait = aspect() < 0.85, W = 1, H = 1, dirty = true;
@@ -126,12 +129,41 @@ export async function startEngine({ canvas, keys, loaders, createLook, createMat
       look.apply(lookState(slot, 0), 0);
       const prevRT = renderer.getRenderTarget();
       renderer.setRenderTarget(warmTarget);
+      // compile() walks hidden objects too: with the other chapters in the scene it would build
+      // every one of their materials again for this chapter's lights
+      const others = slots.filter((s) => s !== slot && s.ch).flatMap((s) => [s.ch.group, s.living.group]);
+      if (others.length) scene.remove(...others);
       const job = renderer.compileAsync(scene, camera);
+      if (others.length) scene.add(...others);
       renderer.setRenderTarget(prevRT);
       await Promise.race([job, new Promise((r) => setTimeout(r, 4000))]);
       slot.ch.group.traverse((o) => {
         for (const m of [].concat(o.material || [])) for (const k of ['map', 'normalMap', 'roughnessMap', 'emissiveMap', 'alphaMap']) if (m[k] && m[k].image) renderer.initTexture(m[k]);
       });
+      await pause();
+      await warmAll(slot);
+    }
+    // Metal makes a pipeline the first time something is really drawn, and WebKit waits for it: draw
+    // every mesh once now, in view or not, a few at a time so that no single frame pays for all
+    async function warmAll(slot) {
+      const list = [];
+      for (const g of [slot.ch.group, slot.living.group]) g.traverse((o) => { if (o.isMesh || o.isPoints || o.isLine || o.isSprite) list.push(o); });
+      const was = list.map((o) => [o.layers.mask, o.frustumCulled]);
+      // layers, not visibility: a mesh that is left out still lets its children be drawn
+      for (const o of list) o.layers.set(31);
+      try {
+        let spent = 0;
+        for (let i = 0, n = 6; i < list.length; i += n) {
+          for (let j = i; j < Math.min(i + n, list.length); j++) { list[j].layers.mask = was[j][0]; list[j].frustumCulled = false; }
+          const t = performance.now();
+          warmAt(slot, 0);
+          spent += performance.now() - t;
+          for (let j = i; j < Math.min(i + n, list.length); j++) list[j].layers.set(31);
+          if (spent > 60) { await pause(); spent = 0; }
+        }
+      } finally {
+        list.forEach((o, i) => { o.layers.mask = was[i][0]; o.frustumCulled = was[i][1]; });
+      }
       warmAt(slot, 0);
     }
     async function warmRest(slot) {
@@ -165,6 +197,7 @@ export async function startEngine({ canvas, keys, loaders, createLook, createMat
         console.error(`[walk] ${slot.key} failed`, e);
         adopt(slot, mistChapter(slot, e.message));
       }
+      await pause(); // building and warming in one go would be one long freeze
       try { await warm(slot); } catch (e) { console.warn(e); }
       slot.ms = performance.now() - t0;
       slot.state = 'ready';
@@ -233,8 +266,10 @@ export async function startEngine({ canvas, keys, loaders, createLook, createMat
       let floorY = 0, best = -Infinity;
       for (const f of kit.floors) {
         let o = f, vis = true;
-        while (o) { if (!o.visible) { vis = false; break; } o = o.parent; }
-        if (!vis) continue;
+        let top = o;
+        while (o) { if (!o.visible) { vis = false; break; } top = o; o = o.parent; }
+        // a chapter still being built has floors that are not in the scene yet
+        if (!vis || top !== scene) continue;
         const y = f.getWorldPosition(v).y + f.userData.reflectY;
         if (y < camera.position.y && y > best) { best = y; floorY = y; }
       }

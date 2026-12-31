@@ -89,7 +89,7 @@ try {
   page.on('requestfailed', (r) => errors.push(`request failed: ${r.url()}`));
   page.on('response', (r) => { if (r.status() >= 400) errors.push(`HTTP ${r.status()}: ${r.url()}`); });
   const BASE = 'http://127.0.0.1:8787/';
-  const q = `?life=${args.life === true ? 'all' : args.life || 'off'}`;
+  const q = `?shaders&life=${args.life === true ? 'all' : args.life || 'off'}`;
   if (args.page) await page.route('**/app.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: code }));
   else {
     await page.route('**/__walk__.html*', (r) => r.fulfill({ contentType: 'text/html', body: html }));
