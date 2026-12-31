@@ -1207,6 +1207,7 @@ async function build(ctx) {
       // a phone crops the right end of the bridge: meet these two parts further in
       if (ctx.narrow && layer === 'rails') a.x = -5;
       if (ctx.narrow && layer === 'stairs') a.x = 0.1;
+      if (ctx.narrow && layer === 'secondary') a.set(-1.25, MID - 0.4 + LIFT.secondary, -12.3); // the tall posts are out of a phone's frame
       const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, a]), leaderMat);
       line.renderOrder = 19;
       line.frustumCulled = false;
